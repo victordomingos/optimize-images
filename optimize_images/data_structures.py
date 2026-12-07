@@ -36,6 +36,7 @@ class Task(NamedTuple):
     ssim_min: Optional[float] = None
     show_ssim: bool = False
     jpeg_tables: str = 'auto'
+    webp_exact: bool = False
 
 
 class TaskResult(NamedTuple):
@@ -103,6 +104,7 @@ class BatchOptions:
     ssim_min: Optional[float] = None
     show_ssim: bool = False
     jpeg_tables: str = 'auto'
+    webp_exact: bool = False
 
 
 @dataclass

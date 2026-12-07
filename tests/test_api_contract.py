@@ -23,8 +23,8 @@ from optimize_images.data_structures import Task
 # Parameters that must remain keyword-only-with-default so that positional
 # calls written for older versions keep working.
 ADDITIVE_KEYWORD_PARAMS = ["convert_to", "webp_quality", "webp_lossless",
-                           "webp_method", "ssim_min", "show_ssim",
-                           "jpeg_tables"]
+                           "webp_method", "webp_exact", "ssim_min",
+                           "show_ssim", "jpeg_tables"]
 
 # Fields the public result must keep exposing. Extra fields are fine (additive);
 # a missing field is a breaking change.

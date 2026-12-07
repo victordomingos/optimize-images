@@ -47,6 +47,7 @@ pure Python, but those packages and the features depending on them should be tre
             - [WebP quality](#webp-quality)
             - [Lossless WebP](#lossless-webp)
             - [WebP method (compression effort)](#webp-method-compression-effort)
+            - [Exact WebP encoding (transparent pixels)](#exact-webp-encoding-transparent-pixels)
     * [Other features](#other-features)
 
 * **[Programmatic use (as a library)](#programmatic-use-as-a-library)**
@@ -625,6 +626,14 @@ usually gives the best compression. It defaults to 6.
 optimize-images -wm 4 ./
 ```
 
+##### Exact WebP encoding (transparent pixels)
+
+Use the `-we` or `--webp-exact` argument to preserve the exact RGB colors of fully transparent pixels when encoding WebP (Pillow's `exact` option). By default, the encoder replaces those colors with one that compresses better; with this option they are kept as-is, which matters for pixel-exact copies of images with transparency. Files with many transparent pixels may end up slightly larger.
+
+```
+optimize-images -we ./
+```
+
 ### Other features
 
 Check the installed version of this application:
@@ -680,10 +689,10 @@ print(result.was_optimized, result.orig_size, result.final_size)
 Options are keyword-only: `quality`, `max_w`, `max_h`, `reduce_colors`,
 `max_colors`, `remove_transparency`, `bg_color`, `grayscale`, `keep_exif`,
 `convert_all`, `conv_big`, `force_del`, `fast_mode`, `ignore_size_comparison`,
-`convert_to`, `webp_quality`, `webp_lossless`, `webp_method`, `ssim_min`,
+`convert_to`, `webp_quality`, `webp_lossless`, `webp_method`, `webp_exact`, `ssim_min`,
 `show_ssim`, `jpeg_tables`. The conversion target is set by `convert_to` (`'jpeg'` by default, or `'webp'`); WebP encoding is tuned
 with `webp_quality`,
-`webp_lossless` and `webp_method`. `ssim_min` keeps the original file when the result scores below the minimum
+`webp_lossless`, `webp_method` and `webp_exact`. `ssim_min` keeps the original file when the result scores below the minimum
 structural similarity, and `show_ssim`
 requests the computed score in the result; both rely on the optional scikit-image package.
 When only `ssim_min` is given (`show_ssim` is `False`), results rejected for
@@ -708,7 +717,7 @@ It keeps the original format and accepts the same processing options as
 `optimize_single_image` except the file/conversion-specific ones: `quality`,
 `max_w`, `max_h`, `reduce_colors`, `max_colors`, `remove_transparency`,
 `bg_color`, `grayscale`, `keep_exif`, `fast_mode`, `ignore_size_comparison`,
-`webp_quality`, `webp_lossless`, `webp_method`, `ssim_min`, `show_ssim`, `jpeg_tables`, plus an optional `name` echoed back in the
+`webp_quality`, `webp_lossless`, `webp_method`, `webp_exact`, `ssim_min`, `show_ssim`, `jpeg_tables`, plus an optional `name` echoed back in the
 result. When optimizing does not help (and the size comparison is not disabled) the original bytes are returned
 unchanged. On a MemoryError the original bytes are also returned and `result.error` is `"out_of_memory"`. Format
 conversion is not supported through this entry point.
@@ -733,7 +742,7 @@ size comparison is not disabled) the **original** bytes and format are returned 
 own format optimizes it in place; multi-frame sources (animations) are returned unchanged. It accepts the common options
 `quality`, `max_w`, `max_h`, `remove_transparency`, `bg_color`,
 `grayscale`, `keep_exif`, `ignore_size_comparison`, `webp_quality`,
-`webp_lossless`, `webp_method`, `ssim_min`, `show_ssim`, `jpeg_tables`, and an optional
+`webp_lossless`, `webp_method`, `webp_exact`, `ssim_min`, `show_ssim`, `jpeg_tables`, and an optional
 `name`. On a MemoryError the original bytes are also returned and `result.error` is `"out_of_memory"`.
 
 ### Optimize a folder (streaming)

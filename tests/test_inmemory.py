@@ -4,7 +4,8 @@ import io
 import shutil
 
 from PIL import Image
-from optimize_images.api import optimize_image_data, optimize_single_image
+from optimize_images.api import optimize_image_data, optimize_single_image, \
+    convert_image_data
 
 
 def _photo(path, fmt='JPEG', size=(800, 600)):
@@ -73,6 +74,24 @@ def test_keep_exif_in_memory(tmp_path):
     assert res.had_exif is True and res.has_exif is True
     with Image.open(io.BytesIO(out_bytes)) as img2:
         assert img2.getexif().get(271) == 'ACME'
+
+
+def test_webp_exact_in_memory(tmp_path):
+    # The in-memory entry points accept webp_exact too: converting to WebP
+    # with it keeps the RGB under fully transparent pixels (lossless output).
+    src = tmp_path / 'hidden.png'
+    img = Image.new('RGBA', (64, 64))
+    px = img.load()
+    for y in range(64):
+        for x in range(64):
+            px[x, y] = (255, 0, 0, 0) if x < 32 else (0, 0, 255, 255)
+    img.save(src, 'PNG')
+    out_bytes, res = convert_image_data(src.read_bytes(), to='webp',
+                                        webp_lossless=True, webp_exact=True,
+                                        ignore_size_comparison=True)
+    assert res.result_format == 'WEBP'
+    with Image.open(io.BytesIO(out_bytes)) as out:
+        assert out.getpixel((0, 0))[:3] == (255, 0, 0)
 
 
 def test_ignore_size_comparison_forces_write(tmp_path):

@@ -3,6 +3,18 @@ Version history:
 
 
 ---
+v.2.3.0 - (unreleased)
+ * New WebP option: -we/--webp-exact (WebP, conversion to WebP) preserves
+   the exact RGB colours of fully transparent pixels when encoding WebP. By
+   default, the encoder replaces those colours with one that compresses
+   better; with this option they are kept as-is, which matters for
+   pixel-exact copies of images with transparency. Fully opaque images are
+   unaffected (byte-identical output); files with many transparent pixels
+   may end up slightly larger. Public API (backwards compatible):
+   keyword-only webp_exact argument in optimize_single_image(),
+   optimize_image_data() and convert_image_data(), and a matching
+   PublicBatchOptions field (default False).
+---
 v.2.2.0 - 2026-10-25
  * Security: minimum Pillow is now 13.0.0, which fixes five vulnerabilities
    in Pillow 12.3.0 and older. The critical one, CVE-2026-112403, could be

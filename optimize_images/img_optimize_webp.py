@@ -99,6 +99,7 @@ def transform_webp(img: Image.Image, task: Task,
         'quality': task.webp_quality,
         'method': task.webp_method,
         'lossless': task.webp_lossless,
+        'exact': task.webp_exact,
     }
 
     if task.keep_exif and had_exif and exif:

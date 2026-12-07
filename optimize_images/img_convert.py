@@ -59,7 +59,7 @@ def _target_save_kwargs(target: str, task: Task,
         kwargs.update(optimize=True)
     elif target == 'webp':
         kwargs.update(quality=task.webp_quality, method=task.webp_method,
-                      lossless=task.webp_lossless)
+                      lossless=task.webp_lossless, exact=task.webp_exact)
     elif target == 'avif':
         kwargs.update(quality=task.quality if task.quality is not None else DEFAULT_QUALITY)
     elif target == 'jpeg2000':

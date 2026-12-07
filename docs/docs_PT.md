@@ -47,6 +47,7 @@ puro, sendo que esses pacotes serão tratados como opcionais, tais como as funci
             - [Qualidade WebP](#qualidade-webp)
             - [WebP sem perdas](#webp-sem-perdas)
             - [Método WebP (esforço de compressão)](#método-webp-esforço-de-compressão)
+            - [Codificação WebP exata (pixels transparentes)](#codificação-webp-exata-pixels-transparentes)
     * [Outras funcionalidades](#outras-funcionalidades)
 
 * **[Utilização programática (como biblioteca)](#utilização-programática-como-biblioteca)**
@@ -648,6 +649,14 @@ lento mas costuma dar a melhor compressão. O valor predefinido é 6.
 optimize-images -wm 4 ./
 ```
 
+##### Codificação WebP exata (pixels transparentes)
+
+Utilize o argumento `-we` ou `--webp-exact` para preservar as cores RGB exatas dos pixels totalmente transparentes ao codificar WebP (a opção `exact` do Pillow). Por omissão, o encoder substitui essas cores por uma que comprime melhor; com esta opção são mantidas tal e qual, o que importa para cópias exatas ao pixel de imagens com transparência. Os ficheiros com muitos pixels transparentes podem ficar ligeiramente maiores.
+
+```
+optimize-images -we ./
+```
+
 ### Outras funcionalidades
 
 Consultar o número da versão instalada deste programa:
@@ -702,10 +711,10 @@ print(result.was_optimized, result.orig_size, result.final_size)
 
 As opções são apenas por palavra-chave: `quality`, `max_w`, `max_h`, `reduce_colors`, `max_colors`,
 `remove_transparency`, `bg_color`, `grayscale`, `keep_exif`, `convert_all`, `conv_big`, `force_del`, `fast_mode`,
-`ignore_size_comparison`, `convert_to`, `webp_quality`, `webp_lossless`, `webp_method`, `ssim_min`, `show_ssim`,
+`ignore_size_comparison`, `convert_to`, `webp_quality`, `webp_lossless`, `webp_method`, `webp_exact`, `ssim_min`, `show_ssim`,
 `jpeg_tables`. O
 formato de destino da conversão é definido por `convert_to` (`'jpeg'` por defeito, ou `'webp'`); a codificação WebP é
-ajustada com `webp_quality`, `webp_lossless` e `webp_method`. O `ssim_min` mantém o ficheiro original quando o resultado
+ajustada com `webp_quality`, `webp_lossless`, `webp_method` e `webp_exact`. O `ssim_min` mantém o ficheiro original quando o resultado
 pontua abaixo do mínimo de semelhança estrutural, e o `show_ssim` pede a pontuação calculada no resultado; ambos
 dependem do pacote opcional scikit-image. Quando apenas `ssim_min` é dado (`show_ssim` é `False`), os resultados
 rejeitados por não serem pelo menos 1% menores não são pontuados (`ssim` é `None`), e `show_ssim`
@@ -729,7 +738,7 @@ Mantém o formato original e aceita as mesmas opções de processamento que o
 `optimize_single_image`, exceto as específicas de ficheiro/conversão: `quality`,
 `max_w`, `max_h`, `reduce_colors`, `max_colors`, `remove_transparency`,
 `bg_color`, `grayscale`, `keep_exif`, `fast_mode`, `ignore_size_comparison`,
-`webp_quality`, `webp_lossless`, `webp_method`, `ssim_min`, `show_ssim`, `jpeg_tables`, e ainda um `name` opcional que é
+`webp_quality`, `webp_lossless`, `webp_method`, `webp_exact`, `ssim_min`, `show_ssim`, `jpeg_tables`, e ainda um `name` opcional que é
 devolvido no
 resultado. Quando otimizar não compensa (e a comparação de tamanho não foi desativada), os bytes originais são
 devolvidos inalterados. Se faltar memória (MemoryError), os bytes originais são também devolvidos e `result.error` é
@@ -756,7 +765,7 @@ formato da origem otimiza-a no lugar; e fontes multi-fotograma (animações) sã
 comuns
 `quality`, `max_w`, `max_h`, `remove_transparency`, `bg_color`, `grayscale`,
 `keep_exif`, `ignore_size_comparison`, `webp_quality`, `webp_lossless`,
-`webp_method`, `ssim_min`, `show_ssim`, `jpeg_tables`, e um `name` opcional. Se faltar memória (MemoryError), os bytes
+`webp_method`, `webp_exact`, `ssim_min`, `show_ssim`, `jpeg_tables`, e um `name` opcional. Se faltar memória (MemoryError), os bytes
 originais são
 também devolvidos e `result.error` é `"out_of_memory"`.
 

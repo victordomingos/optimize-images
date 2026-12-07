@@ -274,6 +274,17 @@ def get_args():
                            type=int, default=DEFAULT_WEBP_METHOD,
                            help=_tagged('WebP', wm_help))
 
+    we_help = 'Keep the exact RGB colour of fully transparent pixels when ' \
+              'encoding WebP (Pillow\'s "exact" option). By default the ' \
+              'encoder replaces those colours with one that compresses ' \
+              'better; with this option they are preserved, which matters ' \
+              'for pixel-exact copies of images with transparency. Affects ' \
+              'WebP encoding only (in place and conversions to WebP); ' \
+              'files with many transparent pixels may end up slightly ' \
+              'larger.'
+    enc_group.add_argument('-we', '--webp-exact', action='store_true',
+                           help=_tagged('WebP', we_help))
+
     ssim_help = 'Minimum acceptable SSIM (Structural Similarity Index) value ' \
                 'between 0.0 and 1.0. If the optimized image scores below ' \
                 'this threshold, it will be discarded and the original kept. ' \
@@ -488,4 +499,5 @@ def get_args():
         args.keep_exif, args.convert_all, args.convert_big, args.force_delete, \
         bg_color, args.grayscale, args.no_comparison, args.fast_mode, \
         args.jobs, output_config, convert_to, webp_quality, \
-        args.webp_lossless, args.webp_method, args.ssim_min, args.show_ssim, args.jpeg_tables
+        args.webp_lossless, args.webp_method, args.ssim_min, args.show_ssim, \
+        args.jpeg_tables, args.webp_exact

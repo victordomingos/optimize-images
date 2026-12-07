@@ -38,7 +38,8 @@ def _build_task(name: str, quality: Optional[int], remove_transparency: bool,
                 fast_mode: bool, webp_quality: int, webp_lossless: bool,
                 webp_method: int, ssim_min: Optional[float],
                 show_ssim: bool = False,
-                jpeg_tables: str = 'auto') -> Task:
+                jpeg_tables: str = 'auto',
+                webp_exact: bool = False) -> Task:
     return Task(
         src_path=name,
         quality=quality,
@@ -63,6 +64,7 @@ def _build_task(name: str, quality: Optional[int], remove_transparency: bool,
         ssim_min=ssim_min,
         show_ssim=show_ssim,
         jpeg_tables=jpeg_tables,
+        webp_exact=webp_exact,
     )
 
 
@@ -98,6 +100,7 @@ def optimize_image_data(
         ssim_min: Optional[float] = None,
         show_ssim: bool = False,
         jpeg_tables: str = 'auto',
+        webp_exact: bool = False,
 ) -> Tuple[bytes, TaskResult]:
     """Optimize an image given as bytes and return ``(optimized_bytes, result)``.
 
@@ -112,7 +115,7 @@ def optimize_image_data(
                        max_colors, max_w, max_h, keep_exif, bg_color,
                        grayscale, ignore_size_comparison, fast_mode,
                        webp_quality, webp_lossless, webp_method, ssim_min,
-                       show_ssim, jpeg_tables)
+                       show_ssim, jpeg_tables, webp_exact)
 
     with Image.open(BytesIO(data)) as img:
         fmt = (img.format or '').upper()
@@ -173,6 +176,7 @@ def convert_image_data(
         ssim_min: Optional[float] = None,
         show_ssim: bool = False,
         jpeg_tables: str = 'auto',
+        webp_exact: bool = False,
 ) -> Tuple[bytes, TaskResult]:
     """Convert an in-memory image to another format: bytes in, bytes out.
 
@@ -207,13 +211,14 @@ def convert_image_data(
                 ignore_size_comparison=ignore_size_comparison,
                 webp_quality=webp_quality, webp_lossless=webp_lossless,
                 webp_method=webp_method, ssim_min=ssim_min,
-                show_ssim=show_ssim, jpeg_tables=jpeg_tables)
+                show_ssim=show_ssim, jpeg_tables=jpeg_tables,
+                webp_exact=webp_exact)
 
         task = _build_task(name, quality, remove_transparency, False, 256,
                            max_w, max_h, keep_exif, bg_color, grayscale,
                            ignore_size_comparison, False, webp_quality,
                            webp_lossless, webp_method, ssim_min, show_ssim,
-                           jpeg_tables)
+                           jpeg_tables, webp_exact)
         task = task._replace(convert_to=target, convert_all=True)
 
         try:

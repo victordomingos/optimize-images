@@ -92,6 +92,7 @@ class PublicBatchOptions:
     ssim_min: Optional[float] = None
     show_ssim: bool = False
     jpeg_tables: str = 'auto'
+    webp_exact: bool = False
 
 
 @dataclass(frozen=True)
@@ -160,6 +161,7 @@ def _to_internal_options(opts: PublicBatchOptions) -> _BatchOptions:
         ssim_min=opts.ssim_min,
         show_ssim=opts.show_ssim,
         jpeg_tables=opts.jpeg_tables,
+        webp_exact=opts.webp_exact,
     )
 
 
@@ -284,6 +286,7 @@ def optimize_single_image(
         ssim_min: Optional[float] = None,
         show_ssim: bool = False,
         jpeg_tables: str = 'auto',
+        webp_exact: bool = False,
 ) -> PublicTaskResult:
     validate_jpeg_tables(jpeg_tables)
     if ssim_min is not None:
@@ -314,6 +317,7 @@ def optimize_single_image(
         ssim_min=ssim_min,
         show_ssim=show_ssim,
         jpeg_tables=jpeg_tables,
+        webp_exact=webp_exact,
     )
     internal = _to_internal_options(options)
     tasks = list(_build_tasks(internal))
@@ -344,6 +348,7 @@ def optimize_image_data(
         ssim_min: Optional[float] = None,
         show_ssim: bool = False,
         jpeg_tables: str = 'auto',
+        webp_exact: bool = False,
 ) -> Tuple[bytes, PublicTaskResult]:
     """Optimize an in-memory image: bytes in, bytes out.
 
@@ -379,6 +384,7 @@ def optimize_image_data(
         ssim_min=ssim_min,
         show_ssim=show_ssim,
         jpeg_tables=jpeg_tables,
+        webp_exact=webp_exact,
     )
     return out_bytes, _to_public_result(result)
 
@@ -402,6 +408,7 @@ def convert_image_data(
         ssim_min: Optional[float] = None,
         show_ssim: bool = False,
         jpeg_tables: str = 'auto',
+        webp_exact: bool = False,
 ) -> Tuple[bytes, PublicTaskResult]:
     """Convert an in-memory image to another format: bytes in, bytes out.
 
@@ -441,6 +448,7 @@ def convert_image_data(
         ssim_min=ssim_min,
         show_ssim=show_ssim,
         jpeg_tables=jpeg_tables,
+        webp_exact=webp_exact,
     )
     return out_bytes, _to_public_result(result)
 
@@ -491,6 +499,7 @@ def watch_directory(
         internal.ssim_min,
         internal.show_ssim,
         internal.jpeg_tables,
+        internal.webp_exact,
     )
 
     # Define a function to check if a file is a supported image

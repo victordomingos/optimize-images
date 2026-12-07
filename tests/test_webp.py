@@ -36,6 +36,32 @@ def _alpha(path, fmt, size=(320, 240), **save):
     return path
 
 
+def _hidden_rgb_webp(path):
+    """A WebP whose left half is fully transparent but hides red RGB values.
+
+    The source itself must be saved with exact=True: the default WebP encoder
+    already replaces the RGB under fully transparent pixels, so a default-saved
+    source would not carry the hidden colours to preserve."""
+    img = Image.new('RGBA', (64, 64))
+    px = img.load()
+    for y in range(64):
+        for x in range(64):
+            px[x, y] = (255, 0, 0, 0) if x < 32 else (0, 0, 255, 255)
+    img.save(path, 'WEBP', lossless=True, exact=True)
+    return path
+
+
+def _hidden_rgb_png(path):
+    """The same hidden-red-transparent image, saved as PNG."""
+    img = Image.new('RGBA', (64, 64))
+    px = img.load()
+    for y in range(64):
+        for x in range(64):
+            px[x, y] = (255, 0, 0, 0) if x < 32 else (0, 0, 255, 255)
+    img.save(path, 'PNG')
+    return path
+
+
 def _animated_webp(path):
     frame1 = Image.new('RGB', (64, 64), (255, 0, 0))
     frame2 = Image.new('RGB', (64, 64), (0, 0, 255))
@@ -108,6 +134,33 @@ def test_png_alpha_to_webp_preserves_alpha(tmp_path):
                           ignore_size_comparison=True)
     with Image.open(tmp_path / 'alpha.webp') as img:
         assert 'A' in img.mode   # JPEG would have flattened it
+
+
+def test_webp_exact_preserves_hidden_rgb(tmp_path):
+    # With webp_exact, the RGB under fully transparent pixels is kept as-is
+    # (lossless); by default the encoder replaces it with a compressible
+    # colour. The comparison is disabled so the freshly encoded bytes are
+    # always written, whatever their size.
+    src = _hidden_rgb_webp(tmp_path / 'hidden.webp')
+    optimize_single_image(str(src), webp_lossless=True, webp_exact=True,
+                         ignore_size_comparison=True)
+    with Image.open(src) as img:
+        assert img.getpixel((0, 0))[:3] == (255, 0, 0)
+
+    src = _hidden_rgb_webp(tmp_path / 'hidden2.webp')
+    optimize_single_image(str(src), webp_lossless=True,
+                         ignore_size_comparison=True)
+    with Image.open(src) as img:
+        assert img.getpixel((0, 0))[:3] != (255, 0, 0)
+
+
+def test_png_to_webp_with_exact_preserves_hidden_rgb(tmp_path):
+    src = _hidden_rgb_png(tmp_path / 'hidden.png')
+    optimize_single_image(str(src), convert_all=True, convert_to='webp',
+                         webp_lossless=True, webp_exact=True,
+                         ignore_size_comparison=True)
+    with Image.open(tmp_path / 'hidden.webp') as img:
+        assert img.getpixel((0, 0))[:3] == (255, 0, 0)
 
 
 def test_search_images_finds_webp(tmp_path):

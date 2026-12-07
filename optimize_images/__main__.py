@@ -74,7 +74,8 @@ def optimize_batch(src_path, watch_dir, recursive, quality, remove_transparency,
                    conv_big, force_del, bg_color, grayscale, ignore_size_comparison,
                    fast_mode, jobs, output_config, convert_to='jpeg',
                    webp_quality=80, webp_lossless=False, webp_method=6,
-                   ssim_min=None, show_ssim=None, jpeg_tables="auto"):
+                   ssim_min=None, show_ssim=None, jpeg_tables="auto",
+                   webp_exact=False):
     appstart = timer()
     line_width, our_pool_executor, workers = adjust_for_platform()
 
@@ -132,6 +133,7 @@ def optimize_batch(src_path, watch_dir, recursive, quality, remove_transparency,
         ssim_min=ssim_min,
         show_ssim=api_show_ssim,
         jpeg_tables=jpeg_tables,
+        webp_exact=webp_exact,
     )
 
     if watch_dir:
