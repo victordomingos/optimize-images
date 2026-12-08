@@ -987,10 +987,13 @@ e os indicadores `was_optimized`, `was_downsized`, `had_exif`, `has_exif`, `loss
 tempo decorrido.
 
 Quando `PublicBatchOptions.zip_path` está definido, `optimize_as_batch` escreve o arquivo ZIP (stored, sem
-compressão) ele próprio — com `output_dir` o arquivo espelha esse layout, sem ele as opções de nomenclatura resolvem os
-nomes das entradas (o `zip_name` de cada resultado) — e o caminho aparece em `PublicBatchResult.zip_path` (None quando
-nada foi escrito, pelo que o arquivo é ignorado, tal como no `--zip` da CLI). `optimize_as_batch_stream` continua a
-fazer streaming: entrega os `zip_name` por resultado e deixa o arquivamento a quem chama.
+compressão) ele próprio. A execução é não destrutiva, tal como no `--zip` da CLI: sem `output_dir` os resultados são
+intermediados num diretório temporário (removido depois de o arquivo ser escrito), pelo que os originais nunca são
+tocados e os nomes das entradas seguem as opções de nomenclatura; com ele, o arquivo espelha esse layout. O caminho
+do arquivo aparece em `PublicBatchResult.zip_path` (None quando nada foi escrito, pelo que o arquivo é ignorado,
+tal como no `--zip` da CLI). `optimize_as_batch_stream` continua a fazer streaming: processa os ficheiros no local
+(usar `output_dir` para escolher onde vão parar), entrega os `zip_name` por resultado e deixa o arquivamento a quem
+chama.
 
 #### Notas
 

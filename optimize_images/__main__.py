@@ -75,7 +75,11 @@ def main():
     overrides = args[-2]
     memory_errors = 0
     try:
-        memory_errors = optimize_batch(*args[:-3], stem_overrides=overrides,
+        # missing_paths feeds the summary's "Not found: N file(s)." line (and
+        # the exit code below); without it the count would stay 0 there.
+        memory_errors = optimize_batch(*args[:-3],
+                                       missing_paths=missing_from_list,
+                                       stem_overrides=overrides,
                                        lossless_strict=args[-1]) or 0
     except (OIImagesNotFoundError, OIInvalidPathError, OIKeyboardInterrupt,
             OISSIMNotAvailableError, OIWatchStoppedError) as ex:

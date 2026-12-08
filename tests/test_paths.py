@@ -124,6 +124,8 @@ def test_from_list_warns_on_missing_path_and_continues(tmp_path):
     assert proc.returncode == 1, proc.stderr
     assert "Traceback" not in proc.stderr
     assert "no-such-dir" in proc.stderr + proc.stdout
+    # The summary counts the missing entries (the count used to stay 0).
+    assert "Not found: 1" in proc.stdout
     assert _names_under(out) == {"a.png"}
 
 
@@ -1052,3 +1054,28 @@ def test_api_no_zip_path_leaves_result_zip_none(tmp_path):
     _solid(d / "a.png", (255, 0, 0))
     result = optimize_as_batch(PublicBatchOptions(src_path=str(d)))
     assert result.zip_path is None
+
+
+def test_api_zip_path_without_output_dir_is_non_destructive(tmp_path):
+    # Client report: the API with zip_path and no output_dir used to write
+    # the converted files next to the originals, filling the folder with new
+    # files. It now stages the results in a temporary directory, exactly like
+    # the CLI's --zip: the originals are never touched and the results exist
+    # only inside the archive.
+    from optimize_images.api import PublicBatchOptions, optimize_as_batch
+    d = tmp_path / "d"
+    d.mkdir()
+    _photo(seed=1).save(d / "a.png", compress_level=1)
+    before = (d / "a.png").read_bytes()
+    zpath = tmp_path / "bundle.zip"
+    result = optimize_as_batch(PublicBatchOptions(src_path=str(d),
+                                                  convert_all=True,
+                                                  convert_to='webp',
+                                                  zip_path=str(zpath)))
+    assert result.zip_path == str(zpath)
+    # No converted file was written next to the original, and the original
+    # itself is untouched (non-destructive, like the CLI's --zip).
+    assert os.listdir(d) == ["a.png"]
+    assert (d / "a.png").read_bytes() == before
+    with zipfile.ZipFile(zpath) as zf:
+        assert zf.namelist() == ["a.webp"]

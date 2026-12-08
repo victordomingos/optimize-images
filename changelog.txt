@@ -77,7 +77,10 @@ v.2.3.0 - (unreleased)
    is set, optimize_as_batch() now writes the ZIP archive itself and
    reports it through the new PublicBatchResult.zip_path field (None when
    nothing was written, so the archive is skipped, like the CLI's --zip);
-   previously the field was ignored by the API. optimize_as_batch_stream()
+   previously the field was ignored by the API. The run is non-destructive,
+   like the CLI's --zip: without output_dir the results are staged in a
+   temporary directory (removed after the archive is built), so the
+   originals are never touched. optimize_as_batch_stream()
    stays streaming (per-result zip_name, archiving left to the caller).
  * New WebP option: -we/--webp-exact (WebP, conversion to WebP) preserves
    the exact RGB colours of fully transparent pixels when encoding WebP. By

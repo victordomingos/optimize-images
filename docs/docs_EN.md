@@ -956,11 +956,13 @@ a MemoryError was caught, or `"image_too_large"` when the image exceeds Pillow's
 the file untouched). `optimize_as_batch`
 returns a `PublicBatchResult` with the file list plus aggregate counts, total size, bytes saved and elapsed seconds.
 
-When `PublicBatchOptions.zip_path` is set, `optimize_as_batch` writes the stored (uncompressed) ZIP archive itself —
-with an `output_dir` the archive mirrors that layout, without one the naming options resolve the entry names (each
-result's `zip_name`) — and the path appears in `PublicBatchResult.zip_path` (None when nothing was written, so the
-archive is skipped, just like the CLI's `--zip`). `optimize_as_batch_stream` stays streaming: it hands out the
-per-result `zip_name` and leaves archiving to the caller.
+When `PublicBatchOptions.zip_path` is set, `optimize_as_batch` writes the stored (uncompressed) ZIP archive itself.
+The run is non-destructive, exactly like the CLI's `--zip`: without an `output_dir` the results are staged in a
+temporary directory (removed after the archive is built), so the originals are never touched and the entry names
+follow the naming options; with one, the archive mirrors that layout. The archive path appears in
+`PublicBatchResult.zip_path` (None when nothing was written, so the archive is skipped, just like the CLI's
+`--zip`). `optimize_as_batch_stream` stays streaming: it processes the files in place (use `output_dir` to choose
+where they land), hands out the per-result `zip_name` and leaves archiving to the caller.
 
 ### Notes
 

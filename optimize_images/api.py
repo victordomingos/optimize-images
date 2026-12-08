@@ -6,13 +6,14 @@ logic of this package. Prefer using these functions over lower-level modules.
 """
 import datetime
 import os
+import shutil
 import sys
 import tempfile
 import threading
 import time
 import traceback
 from concurrent.futures import FIRST_COMPLETED, wait
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import islice
 from optimize_images.batch_core import build_tasks as _build_tasks
 from optimize_images.data_structures import TaskResult as _TaskResult, \
@@ -323,24 +324,38 @@ def optimize_as_batch(options: PublicBatchOptions) -> PublicBatchResult:
     total_bytes_saved = 0
     results: List[PublicTaskResult] = []
 
-    for r in optimize_as_batch_stream(options):
-        results.append(r)
-        found_files += 1
-        total_src_size += r.orig_size
-        if r.was_optimized:
-            optimized_files += 1
-            total_bytes_saved += r.orig_size - r.final_size
-        else:
-            skipped_files += 1
+    # --zip without -od (CLI parity): the archive acts as the output folder,
+    # but the originals must never be touched. Stage the results in a
+    # temporary output directory (removed once the archive is built) instead
+    # of optimizing them in place, exactly like the CLI's --zip.
+    staging_dir = None
+    run_options = options
+    if options.zip_path and not options.output_dir:
+        staging_dir = tempfile.mkdtemp(prefix='optimize-images-zip-')
+        run_options = replace(options, output_dir=staging_dir)
 
-    # The archive is built once every result is in: the entry names depend
-    # on the full discovery (sequential names, collision disambiguation).
-    archive_written = None
-    if options.zip_path:
-        entries = _collect_zip_entries(options, results)
-        write_zip(options.zip_path, entries, quiet=True)
-        if entries:
-            archive_written = options.zip_path
+    try:
+        for r in optimize_as_batch_stream(run_options):
+            results.append(r)
+            found_files += 1
+            total_src_size += r.orig_size
+            if r.was_optimized:
+                optimized_files += 1
+                total_bytes_saved += r.orig_size - r.final_size
+            else:
+                skipped_files += 1
+
+        # The archive is built once every result is in: the entry names depend
+        # on the full discovery (sequential names, collision disambiguation).
+        archive_written = None
+        if options.zip_path:
+            entries = _collect_zip_entries(run_options, results)
+            write_zip(options.zip_path, entries, quiet=True)
+            if entries:
+                archive_written = options.zip_path
+    finally:
+        if staging_dir is not None:
+            shutil.rmtree(staging_dir, ignore_errors=True)
 
     elapsed = timer() - start
     return PublicBatchResult(
