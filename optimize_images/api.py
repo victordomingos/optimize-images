@@ -93,6 +93,21 @@ class PublicBatchOptions:
     show_ssim: bool = False
     jpeg_tables: str = 'auto'
     webp_exact: bool = False
+    # F9: multiple sources and output-dir naming
+    extra_src_paths: Tuple[str, ...] = ()
+    output_dir: Optional[str] = None
+    flat: bool = False
+    sequential_names: bool = False
+    keep_numbers: Optional[str] = None
+    prefix: str = ''
+    suffix: str = ''
+    # F9: --zip archive path; without output_dir the archive acts as the
+    # output folder for the naming options (result.zip_name carries each
+    # file's entry name)
+    zip_path: Optional[str] = None
+    # F9 (2.3.0): with output_dir, also copy files that were not replaced
+    # into the output tree, so it holds the complete set
+    full_set: bool = False
 
 
 @dataclass(frozen=True)
@@ -112,6 +127,11 @@ class PublicTaskResult:
     has_exif: bool
     ssim: Optional[float] = None
     error: Optional[str] = None
+    # F9: path the result was written to (None when nothing was written)
+    written_path: Optional[str] = None
+    # F9: relative name (POSIX-style) the file gets inside the --zip
+    # archive (None when the run has no archive or -od decided the layout)
+    zip_name: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -162,6 +182,15 @@ def _to_internal_options(opts: PublicBatchOptions) -> _BatchOptions:
         show_ssim=opts.show_ssim,
         jpeg_tables=opts.jpeg_tables,
         webp_exact=opts.webp_exact,
+        extra_src_paths=opts.extra_src_paths,
+        output_dir=opts.output_dir,
+        flat=opts.flat,
+        sequential_names=opts.sequential_names,
+        keep_numbers=opts.keep_numbers,
+        prefix=opts.prefix,
+        suffix=opts.suffix,
+        full_set=opts.full_set,
+        zip_path=opts.zip_path,
     )
 
 
@@ -182,6 +211,8 @@ def _to_public_result(r: _TaskResult) -> PublicTaskResult:
         has_exif=r.has_exif,
         ssim=r.ssim,
         error=r.error,
+        written_path=r.written_path,
+        zip_name=r.zip_name,
     )
 
 

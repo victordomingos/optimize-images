@@ -32,8 +32,11 @@ API in optimize_images.api (optimize_single_image / optimize_as_batch).
 
 © 2026 Victor Domingos & contributers (MIT License)
 """
+import os
+import shutil
 import signal
 import sys
+import tempfile
 import threading
 # Use only public API types
 from optimize_images.api import (
@@ -50,6 +53,7 @@ from optimize_images.exceptions import OIKeyboardInterrupt
 from optimize_images.img_ssim import ensure_ssim_available, ssim_available
 from optimize_images.platforms import adjust_for_platform, IconGenerator
 from optimize_images.reporting import human, show_file_status, show_final_report
+from optimize_images.zip_bundle import build_zip
 from timeit import default_timer as timer
 
 
@@ -75,7 +79,10 @@ def optimize_batch(src_path, watch_dir, recursive, quality, remove_transparency,
                    fast_mode, jobs, output_config, convert_to='jpeg',
                    webp_quality=80, webp_lossless=False, webp_method=6,
                    ssim_min=None, show_ssim=None, jpeg_tables="auto",
-                   webp_exact=False):
+                   webp_exact=False, extra_src_paths=(), output_dir=None,
+                   flat=False, sequential_names=False, keep_numbers=None,
+                   prefix='', suffix='', zip_path=None,
+                   full_set=False):
     appstart = timer()
     line_width, our_pool_executor, workers = adjust_for_platform()
 
@@ -107,6 +114,15 @@ def optimize_batch(src_path, watch_dir, recursive, quality, remove_transparency,
     total_bytes_saved = 0
     memory_errors = 0
 
+    # --zip without -od: the archive acts as the output folder, but the
+    # originals must never be touched. Stage the results in a temporary
+    # output directory (removed once the archive is built) instead of
+    # optimizing them in place. Watch mode ignores --zip, as before.
+    staging_dir = None
+    if zip_path is not None and output_dir is None and not watch_dir:
+        staging_dir = tempfile.mkdtemp(prefix='optimize-images-zip-')
+        output_dir = staging_dir
+
     # Build PublicBatchOptions for the public API
     options = PublicBatchOptions(
         src_path=src_path,
@@ -134,6 +150,15 @@ def optimize_batch(src_path, watch_dir, recursive, quality, remove_transparency,
         show_ssim=api_show_ssim,
         jpeg_tables=jpeg_tables,
         webp_exact=webp_exact,
+        extra_src_paths=extra_src_paths,
+        output_dir=output_dir,
+        flat=flat,
+        sequential_names=sequential_names,
+        keep_numbers=keep_numbers,
+        prefix=prefix,
+        suffix=suffix,
+        full_set=full_set,
+        zip_path=zip_path,
     )
 
     if watch_dir:
@@ -162,6 +187,7 @@ def optimize_batch(src_path, watch_dir, recursive, quality, remove_transparency,
             else:
                 show_file_status(public_result, line_width, IconGenerator(),
                                  show_ssim, ssim_min=ssim_min)
+
         try:
             watch_directory(options, on_result=on_result, stop_event=stop_event)
         except KeyboardInterrupt:
@@ -193,6 +219,8 @@ def optimize_batch(src_path, watch_dir, recursive, quality, remove_transparency,
     if not output_config.quiet_mode and not output_config.show_only_summary:
         icons = IconGenerator()
 
+    written_paths = []  # for --zip (F9): paths actually written by this run
+
     # Print introductory header (only for non-quiet, non-summary, non-progress modes)
     if not output_config.quiet_mode and not output_config.show_only_summary and not output_config.show_overall_progress:
         icons.print_legend()
@@ -217,6 +245,8 @@ def optimize_batch(src_path, watch_dir, recursive, quality, remove_transparency,
                 skipped_files += 1
             if result.error == 'out_of_memory':
                 memory_errors += 1
+            if result.written_path:
+                written_paths.append(result.written_path)
 
             if not (output_config.quiet_mode or output_config.show_only_summary):
                 if output_config.show_overall_progress:
@@ -235,9 +265,19 @@ def optimize_batch(src_path, watch_dir, recursive, quality, remove_transparency,
         if handle_sigint:
             signal.signal(signal.SIGINT, previous_handler)
         stream.close()
-    if stop.is_set():
-        msg = "\b \n\n  == Operation was interrupted by the user. ==\n"
-        raise OIKeyboardInterrupt(msg)
+    try:
+        if stop.is_set():
+            msg = "\b \n\n  == Operation was interrupted by the user. ==\n"
+            raise OIKeyboardInterrupt(msg)
+
+        if zip_path is not None:
+            build_zip(zip_path, written_paths, output_dir)
+    finally:
+        # The staging directory (when --zip is used without -od) holds the
+        # results until the archive is built; then it is removed. On an
+        # interrupted run the staged results are discarded, like the archive.
+        if staging_dir is not None:
+            shutil.rmtree(staging_dir, ignore_errors=True)
 
     if found_files:
         time_passed = timer() - appstart

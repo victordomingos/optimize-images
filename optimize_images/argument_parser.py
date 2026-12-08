@@ -14,6 +14,16 @@ from optimize_images.metadata import inspect_image
 from optimize_images.jpeg_qtables import JPEG_TABLE_NAMES
 
 
+class _ArgumentParser(ArgumentParser):
+    """Reports argument errors as a bare, capitalised message: argparse's
+    default error() prepends the full usage block, burying the actual reason
+    under a wall of option syntax."""
+
+    def error(self, message):
+        self.exit(status=2,
+                  message=f"\n{message[:1].upper()}{message[1:]}\n\n")
+
+
 def get_version_info() -> str:
     """Returns a string with the current application version and environment info."""
 
@@ -98,8 +108,12 @@ def _handle_info(args, parser) -> None:
         parser.exit(status=2,
                     message="\nPlease specify the path of the image to "
                             "inspect.\n\n")
+    if len(args.path) > 1:
+        parser.exit(status=2,
+                    message="\nThe --info option inspects a single image; "
+                            "please pass only one path.\n\n")
 
-    path = os.path.expanduser(args.path)
+    path = os.path.expanduser(args.path[0])
     try:
         meta = inspect_image(path)
     except FileNotFoundError:
@@ -148,6 +162,29 @@ def _format_metadata(meta) -> str:
     return "\n".join(lines)
 
 
+def _read_from_list(list_path: str, parser) -> list:
+    """Read a --from-list file: one path per line, blank lines skipped.
+
+    Listed paths that do not exist are reported and skipped (the rest of the
+    list is still processed).
+    """
+    if not os.path.isfile(list_path):
+        parser.error(f"the list file was not found: {list_path}")
+    paths = []
+    with open(list_path, 'r', encoding='utf-8') as fh:
+        for line in fh:
+            entry = line.strip()
+            if not entry:
+                continue
+            entry = os.path.expanduser(entry)
+            if not os.path.exists(entry):
+                print(f"\nWarning: path not found, skipping: {entry}\n",
+                      file=sys.stderr)
+                continue
+            paths.append(entry)
+    return paths
+
+
 def get_args():
     desc = 'A command-line utility written in pure Python to reduce the file ' \
            'size of images. You must explicitly pass it a path to the image ' \
@@ -160,12 +197,13 @@ def get_args():
              "images that don't have the desired quality. When doing format " \
              "conversion, if a JPEG with the same name already exists, it " \
              "be replaced by the JPEG file resulting from that conversion."
-    parser = ArgumentParser(description=desc, epilog=epilog)
+    parser = _ArgumentParser(description=desc, epilog=epilog)
 
     path_help = 'The path to the image file or to the folder containing the ' \
-                'images to be optimized. By default, it will try to process ' \
-                'any images found in all of its subdirectories.'
-    parser.add_argument('path', nargs="?", type=str, help=path_help)
+                'images to be optimized. More than one path may be given. By ' \
+                'default, it will try to process any images found in all of ' \
+                'its subdirectories.'
+    parser.add_argument('path', nargs="*", type=str, help=path_help)
 
     parser.add_argument('-v', '--version', action='store_true',
                         help="Check the version of this app and its environment.")
@@ -407,6 +445,89 @@ def get_args():
     conv_group.add_argument('-fd', "--force-delete", action='store_true',
                             help=_tagged('PNG', fd_help))
 
+    out_group = parser.add_argument_group('Output options'.upper())
+
+    od_help = 'Write the processed images to this directory instead of ' \
+              'replacing the originals in place. The source subdirectory ' \
+              'structure is mirrored under it (use --flat to collapse ' \
+              'everything into one level). The "only when smaller" rule still ' \
+              'applies: originals that cannot be beaten are left untouched ' \
+              '(they are not copied unless --full-set is used).'
+    out_group.add_argument('-od', '--output-dir', dest='output_dir',
+                           type=str, default=None, help=od_help)
+
+    flat_help = 'Write all results directly into the output folder (-od, or ' \
+                'the --zip archive), without mirroring the source ' \
+                'subdirectory structure. Files with the same name coming from ' \
+                'different sources are disambiguated automatically (_2, _3, ' \
+                '...). Requires -od/--output-dir or --zip.'
+    out_group.add_argument('--flat', action='store_true', help=flat_help)
+
+    sn_help = 'Name the result files with sequential ' \
+              'numbers (0001.png, 0002.jpg, ...), in the order the files are ' \
+              'discovered. The number width follows the total number of files ' \
+              'found. Requires -od/--output-dir or --zip; cannot be combined ' \
+              'with -kn/--keep-numbers.'
+    sn_group = out_group.add_mutually_exclusive_group()
+    sn_group.add_argument('-sn', '--sequential-names', action='store_true',
+                          help=sn_help)
+
+    kn_help = 'Name each result file after the number ' \
+              'groups found in its name (e.g. "Screenshot 2026-12-07 ' \
+              '154332.png" -> "20261207154332.png"). Use -kn=all (the ' \
+              'default) to concatenate every group, -kn=first or -kn=last to ' \
+              'keep just one. Files without digits keep their name. Requires ' \
+              '-od/--output-dir or --zip; cannot be combined with -sn/--sequential-' \
+              'names. Use the -kn=VALUE form: with a space, -kn would swallow ' \
+              'the next argument.'
+    sn_group.add_argument('-kn', '--keep-numbers', dest='keep_numbers',
+                          nargs='?', const='all',
+                          choices=['all', 'first', 'last'], default=None,
+                          metavar='SCOPE', help=kn_help)
+
+    pre_help = 'Prepend this text to the name of every result file (the stem, ' \
+               'before the extension). Works with the default -od mirroring, ' \
+               'with --flat, -sn/--sequential-names and ' \
+               '-kn/--keep-numbers.'
+    out_group.add_argument('--prefix', type=str, default='', help=pre_help)
+
+    suf_help = 'Append this text to the name of every result file (the stem, ' \
+               'before the extension). Works with the default -od mirroring, ' \
+               'with --flat, -sn/--sequential-names and ' \
+               '-kn/--keep-numbers.'
+    out_group.add_argument('--suffix', type=str, default='', help=suf_help)
+
+    cu_help = 'Collect the complete set of files: with -od/--output-dir, the ' \
+              'files that were not replaced by optimization (not smaller than ' \
+              'the original, animated or unreadable) are also copied into the ' \
+              'output directory. Copies keep the source filename (extension ' \
+              'case follows the name: kept when reused, lowercased for new ' \
+              'names), with the naming options applied to the stem, and are ' \
+              'included in --zip. Without -od, --full-set works with ' \
+              '--zip: the complete set goes into the archive. Requires ' \
+              '-od/--output-dir or --zip.'
+    out_group.add_argument('--full-set', action='store_true',
+                           help=cu_help)
+
+    zip_help = 'After the batch finishes, write all files that were written ' \
+               'into this ZIP archive (stored, no compression). The originals ' \
+               'are never touched: with -od the results go to the output ' \
+               'directory and the archive mirrors its layout; without -od they ' \
+               'go straight into the archive. Entry names follow the naming ' \
+               'options (--flat, -sn, -kn, --prefix, --suffix). --full-set ' \
+               'works with it alone. Skipped with a warning when nothing was ' \
+               'written. The run is rejected before processing if the target ' \
+               'file already exists.'
+    out_group.add_argument('--zip', dest='zip_path', type=str, default=None,
+                           help=zip_help)
+
+    fl_help = 'Read the list of paths to process from this text file: one ' \
+              'path per line; blank lines are skipped, paths that do not ' \
+              'exist are reported and skipped. The paths given on the command ' \
+              'line are processed first, in the order given.'
+    out_group.add_argument('--from-list', dest='from_list', type=str,
+                           default=None, help=fl_help)
+
     parser._positionals.title = parser._positionals.title.upper()
     parser._optionals.title = parser._optionals.title.upper()
 
@@ -425,11 +546,31 @@ def get_args():
     if args.supported_formats:
         parser.exit(status=0, message=get_formats())
 
-    if args.path:
-        src_path = os.path.expanduser(args.path)
+    # F9: naming options and --flat need an output folder: -od, or the
+    # --zip archive acting as one; --full-set needs somewhere to put the
+    # complete set.
+    if (args.sequential_names or args.keep_numbers or args.flat) and \
+            not args.output_dir and not args.zip_path:
+        parser.error("the naming options (-sn/--sequential-names, "
+                     "-kn/--keep-numbers) and --flat require "
+                     "-od/--output-dir or --zip")
+    if args.full_set and not args.output_dir and not args.zip_path:
+        parser.error("--full-set requires -od/--output-dir or --zip")
+    if args.zip_path and not args.watch_directory and \
+            os.path.exists(args.zip_path):
+        parser.error(f"the zip archive already exists: {args.zip_path}. "
+                     "Please choose a different filename or remove the "
+                     "existing archive.")
+
+    paths = [os.path.expanduser(p) for p in args.path]
+    if args.from_list:
+        paths.extend(_read_from_list(args.from_list, parser))
+    if paths:
+        src_path = paths[0]
     else:
         msg = "\nPlease specify the path of the image or folder to process.\n\n"
         parser.exit(status=0, message=msg)
+    extra_src_paths = tuple(paths[1:])
 
     if quality is not None:
         if quality > 100 or quality < 1:
@@ -500,4 +641,6 @@ def get_args():
         bg_color, args.grayscale, args.no_comparison, args.fast_mode, \
         args.jobs, output_config, convert_to, webp_quality, \
         args.webp_lossless, args.webp_method, args.ssim_min, args.show_ssim, \
-        args.jpeg_tables, args.webp_exact
+        args.jpeg_tables, args.webp_exact, extra_src_paths, args.output_dir, \
+        args.flat, args.sequential_names, args.keep_numbers, args.prefix, \
+        args.suffix, args.zip_path, args.full_set

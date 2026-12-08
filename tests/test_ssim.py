@@ -347,7 +347,7 @@ def _status_result(was_optimized, ssim, orig_size=1000, final_size=800):
         orig_size=orig_size, final_size=final_size, orig_format='JPEG',
         result_format='JPEG', orig_mode='RGB', result_mode='RGB',
         orig_colors=0, final_colors=0, had_exif=False, has_exif=False,
-        ssim=ssim, error=None)
+        ssim=ssim, error=None, written_path=None, zip_name=None)
 
 
 def test_report_optimized_shows_ssim(capsys):

@@ -37,6 +37,19 @@ class Task(NamedTuple):
     show_ssim: bool = False
     jpeg_tables: str = 'auto'
     webp_exact: bool = False
+    # F9: multi-source support and output naming
+    extra_src_paths: Tuple[str, ...] = ()
+    output_path: Optional[str] = None
+    full_set: bool = False
+    # F9: relative name (POSIX-style, no leading separator) this file gets
+    # inside the --zip archive; resolved in the parent, None when the run
+    # has no archive or -od already decided the layout
+    zip_name: Optional[str] = None
+    # F9: True when the naming options reuse the source basename (default
+    # mirror mode), so result extensions keep their original case; a newly
+    # created name (-sn/-kn/--prefix/--suffix) lowercases them. Only read
+    # by the --full-set copy path (-od runs).
+    preserve_ext_case: bool = False
 
 
 class TaskResult(NamedTuple):
@@ -56,6 +69,11 @@ class TaskResult(NamedTuple):
     output_config: Optional[OutputConfiguration]
     ssim: Optional[float] = None
     error: Optional[str] = None
+    # F9: path the (optimized) result was actually written to, None if not written
+    written_path: Optional[str] = None
+    # F9: relative name (POSIX-style) the file gets inside the --zip archive,
+    # None when the run has no archive or -od already decided the layout
+    zip_name: Optional[str] = None
 
 
 class OptimizedImage(NamedTuple):
@@ -105,6 +123,18 @@ class BatchOptions:
     show_ssim: bool = False
     jpeg_tables: str = 'auto'
     webp_exact: bool = False
+    # F9: multiple sources and output-dir naming
+    extra_src_paths: Tuple[str, ...] = ()
+    output_dir: Optional[str] = None
+    flat: bool = False
+    sequential_names: bool = False
+    keep_numbers: Optional[str] = None
+    prefix: str = ''
+    suffix: str = ''
+    full_set: bool = False
+    # F9: --zip archive path; when set without output_dir, the archive acts
+    # as the output folder for the naming options (CLI layer resolves it)
+    zip_path: Optional[str] = None
 
 
 @dataclass

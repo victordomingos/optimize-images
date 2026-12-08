@@ -1,6 +1,7 @@
 # encoding: utf-8
 
 import os
+import shutil
 
 from PIL import Image
 from optimize_images.data_structures import Task, TaskResult
@@ -92,9 +93,30 @@ def do_optimization(task: Task) -> TaskResult:
     skipped result with the corresponding ``error`` and the original file is
     kept.  Unreadable files (``OSError``) are reported with no error field.
 
+    With ``task.full_set`` set (--full-set), files that were not replaced
+    (not smaller, animated, unreadable) are reported as written too, so the
+    complete set is available: copied into the output tree when
+    ``task.output_path`` is set (-od), or reported as the original itself
+    when the run works in place (--full-set with --zip).
+
     :param task: A Task object with all the parameters for the processing.
     :return: A TaskResult object containing information for single file report.
     """
+    result = _dispatch(task)
+    if task.full_set and not result.written_path:
+        if task.output_path:
+            result = _full_set(task, result)
+        else:
+            # In place: the original file is the result; report it as
+            # written so --zip can collect the complete set.
+            result = result._replace(written_path=task.src_path)
+    if task.zip_name and result.zip_name is None:
+        result = result._replace(zip_name=task.zip_name)
+    return result
+
+
+def _dispatch(task: Task) -> TaskResult:
+    """Per-file dispatch: conversion or in-place optimization."""
     try:
         img = Image.open(task.src_path)
         img_format: str = (img.format or '').upper()
@@ -172,3 +194,35 @@ def do_optimization(task: Task) -> TaskResult:
                       has_exif=had_exif,
                       output_config=task.output_config,
                       ssim=None)
+
+
+def _full_set(task: Task, result: TaskResult) -> TaskResult:
+    """Copy the original file into the output tree (--full-set).
+
+    The copy keeps the source filename under the resolved output name, so
+    the extension always matches the bytes that are written. The extension
+    case follows the naming rule: a reused name (default mirror mode) keeps
+    the source's original case; a newly created name (-sn/-kn,
+    --prefix/--suffix) lowercases it (task.preserve_ext_case). The naming
+    options have already been applied to the stem when the output name was
+    resolved. The copy is reported through ``written_path``, which also puts
+    it in --zip.
+
+    Unreadable sources are left alone: nothing can be copied from them.
+    """
+    dest = task.output_path
+    src_ext = os.path.splitext(task.src_path)[1]
+    if not task.preserve_ext_case:
+        src_ext = src_ext.lower()
+    if src_ext:
+        dest = os.path.splitext(dest)[0] + src_ext
+    if os.path.abspath(dest) == os.path.abspath(task.src_path):
+        return result  # -od points at the source tree: the file is in place
+    try:
+        parent = os.path.dirname(dest)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        shutil.copyfile(task.src_path, dest)
+    except OSError:
+        return result  # unreadable source: nothing to copy
+    return result._replace(written_path=dest)

@@ -420,6 +420,11 @@ def save_compressed(src_path: str,
     orig_size: int = os.path.getsize(src_path)
 
     target_path = output_path if output_path else src_path
+    if output_path:
+        # -od/--output-dir: the destination tree may not exist yet.
+        parent = os.path.dirname(target_path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
 
     if is_worth_keeping(final_size, orig_size, compare_sizes,
                         ssim=ssim, ssim_min=ssim_min):

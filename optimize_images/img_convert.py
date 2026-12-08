@@ -181,7 +181,8 @@ def convert_image(task: Task, img, orig_format: str, orig_mode: str,
                           img_mode, 0, 0, orig_size, orig_size, False, False,
                           had_exif, had_exif, task.output_config, None)
 
-    output_path = converted_path(task)
+    # -od/--output-dir wins over the default "next to the original".
+    output_path = task.output_path if task.output_path else converted_path(task)
 
     img.close()
 
@@ -195,8 +196,10 @@ def convert_image(task: Task, img, orig_format: str, orig_mode: str,
                                                 output_path=output_path,
                                                 ssim=opt.ssim,
                                                 ssim_min=task.ssim_min)
+    written = output_path if was_optimized else None
 
     return TaskResult(task.src_path, orig_format, opt.result_format, orig_mode,
                       opt.result_mode, 0, 0, orig_size, final_size,
                       was_optimized, opt.was_downsized, had_exif, opt.has_exif,
-                      task.output_config, opt.ssim)
+                      task.output_config, opt.ssim,
+                      written_path=written)

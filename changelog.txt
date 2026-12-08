@@ -4,6 +4,52 @@ Version history:
 
 ---
 v.2.3.0 - (unreleased)
+ * New: multiple sources per run. More than one path may be given on the
+   command line (processed in the order given, files sorted within each
+   source), or read from a text file with --from-list FILE (one path per
+   line; blank lines skipped; listed paths that do not exist are reported
+   and skipped). A file reachable through more than one source is processed
+   only once (de-duplicated by real path).
+ * New: -od/--output-dir DIR writes the results to another directory
+   instead of replacing the originals in place, mirroring the source
+   subdirectory structure (originals untouched). The "only when smaller"
+   rule still applies. --flat collapses everything into one level; files
+   with the same name from different sources are disambiguated
+   automatically (_2, _3, ... in discovery order).
+ * New: output naming options: -sn/--sequential-names numbers the
+   result files in discovery order (number width follows the discovered
+   count); -kn/--keep-numbers[=all|first|last] names each file after the
+   digit groups in its name (dots/colons glue time separators into one
+   group; files without digits keep their name); --prefix/--suffix decorate
+   the stem in every naming mode. The result extension follows the result
+   format, and its case follows the name: a name that reuses the source
+   filename keeps the extension's original case, a newly created name
+   (-sn, -kn, --prefix/--suffix) uses the lowercase extension. -sn and
+   -kn are mutually exclusive; the naming options and --flat require -od
+   or --zip.
+ * New: --zip BUNDLE.zip collects every file written by the run into a
+   single stored (uncompressed) ZIP archive, written atomically. The
+   originals are never touched: with -od the results go to the output
+   directory and the archive mirrors its layout; without -od they go
+   straight into the archive (staged in a temporary output folder, removed
+   after the archive is built). Entry names follow the naming options
+   (--flat, -sn, -kn, --prefix, --suffix). Skipped with a warning when
+   nothing was written. An existing archive is never overwritten: the run
+   is rejected before processing if the target file exists.
+ * New: --full-set (requires -od or --zip) collects the complete set:
+   every file that was not replaced by optimization (not smaller than the
+   original, animated or unreadable) is also copied into the output
+   directory, so it holds the complete set. Copies keep the source filename
+   (extension case follows the name), with the naming options applied to
+   the stem, and are included in --zip. Without -od, --full-set works with
+   --zip: the complete set goes into the archive.
+ * Public API (backwards compatible): new keyword-only, defaulted fields
+   appended to PublicBatchOptions (extra_src_paths, output_dir, flat,
+   sequential_names, keep_numbers, prefix, suffix, full_set, zip_path)
+   and new PublicTaskResult fields written_path (the path the result was
+   written to, None when nothing was written) and zip_name (the archive
+   entry name, None when the run has no archive or -od decided the
+   layout).
  * New WebP option: -we/--webp-exact (WebP, conversion to WebP) preserves
    the exact RGB colours of fully transparent pixels when encoding WebP. By
    default, the encoder replaces those colours with one that compresses

@@ -49,6 +49,11 @@ puro, sendo que esses pacotes serão tratados como opcionais, tais como as funci
             - [Método WebP (esforço de compressão)](#método-webp-esforço-de-compressão)
             - [Codificação WebP exata (pixels transparentes)](#codificação-webp-exata-pixels-transparentes)
     * [Outras funcionalidades](#outras-funcionalidades)
+    * [Múltiplas origens, diretório de saída e nomenclatura](#múltiplas-origens-diretório-de-saída-e-nomenclatura)
+        - [Múltiplos caminhos e --from-list](#múltiplos-caminhos-e---from-list)
+        - [Diretório de saída: -od/--output-dir e --flat](#diretório-de-saída--od--output-dir-e---flat)
+        - [Nomenclatura de saída: -sn, -kn, --prefix, --suffix](#nomenclatura-de-saída--sn--kn---prefix---suffix)
+        - [Agrupar os resultados: --zip](#agrupar-os-resultados---zip)
 
 * **[Utilização programática (como biblioteca)](#utilização-programática-como-biblioteca)**
     * [Otimizar uma única imagem](#otimizar-uma-única-imagem)
@@ -693,6 +698,91 @@ optimize-images --info foto.jpg
 
 A opção `-i` tem de ser usada sozinha, apenas com o caminho da imagem: combinada com qualquer outra opção, termina
 com uma mensagem e não inspeciona nada.
+
+### Múltiplas origens, diretório de saída e nomenclatura
+
+Desde a versão 2.3.0, uma única execução pode aceitar mais do que uma origem, escrever os resultados num diretório
+separado com nomes controlados e agrupar tudo num arquivo ZIP.
+
+#### Múltiplos caminhos e --from-list
+
+Podem ser dados mais do que um caminho na linha de comandos; as origens são processadas pela ordem dada (ficheiros
+ordenados dentro de cada origem):
+
+```
+optimize-images ./caixa-1 ./caixa-2 foto.png
+```
+
+Em alternativa, a lista de caminhos pode ser lida de um ficheiro de texto — um caminho por linha, linhas em branco
+são ignoradas:
+
+```
+optimize-images --from-list caminhos.txt
+```
+
+Os caminhos listados no ficheiro que não existirem são assinalados e ignorados; o resto da lista é processado na
+mesma execução. Se um ficheiro for alcançável por mais do que uma origem (por exemplo, o mesmo diretório dado duas
+vezes, ou um diretório e um dos seus ficheiros), é processado uma só vez.
+
+#### Diretório de saída: -od/--output-dir e --flat
+
+Por omissão, os ficheiros processados substituem os originais no local. Com `-od`/`--output-dir`, os resultados são
+escritos noutro diretório, espelhando-lhe a estrutura de subdiretórios das origens — os originais ficam intocados:
+
+```
+optimize-images ./caixa -od ./feito
+```
+
+A regra "apenas quando menor" mantém-se: os originais que não puderem ser superados não são copiados para o diretório
+de saída — a não ser que se use `--full-set`. Use `--flat` para escrever tudo diretamente no diretório de
+saída, sem espelhar a estrutura de subdiretórios; os ficheiros com o mesmo nome vindos de origens diferentes são
+então distinguidos automaticamente (`nome_2.png`, `nome_3.png`, ... pela ordem de descoberta). As opções de
+nomenclatura abaixo exigem uma pasta de saída: `-od`, ou o arquivo `--zip` a servir de pasta.
+
+Com `--full-set`, o diretório de saída contém o conjunto completo: todos os ficheiros que não foram
+substituídos pela otimização (não menores que o original, animados ou ilegíveis) são copiados para ele
+tal como estão, com o nome que as opções de nomenclatura lhes deram (o ficheiro copiado mantém a extensão
+da origem, já que os seus bytes não mudam). As cópias são reportadas como qualquer ficheiro escrito, pelo
+que `--zip` também as recolhe. `--full-set` também funciona com `--zip` sozinho (sem `-od`): o arquivo contém
+o conjunto completo e os originais nunca são alterados.
+
+#### Nomenclatura de saída: -sn, -kn, --prefix, --suffix
+
+Com `-od`, os nomes dos ficheiros de resultado podem ser controlados:
+
+* `-sn`/`--sequential-names` dá a cada ficheiro um número sequencial (`0001.png`, `0002.jpg`, ...), pela ordem em
+  que os ficheiros são descobertos. A largura do número acompanha o número total de ficheiros encontrados.
+* `-kn`/`--keep-numbers` dá a cada ficheiro o nome a partir dos grupos de dígitos que contém: p. ex.
+  `Screenshot 2026-12-07 154332.png` passa a `20261207154332.png`. Um grupo de dígitos é uma sequência máxima de
+  dígitos; pontos e dois-pontos entre dígitos são tratados como separadores de hora e colados no grupo (p. ex.
+  `Captura de ecrã 2026-12-07, às 22.58.37.png` → `20261207225837.png`). Use `-kn=all` (o predefinido) para
+  concatenar todos os grupos, ou `-kn=first`/`-kn=last` para manter apenas um; os ficheiros sem dígitos mantém o
+  nome. Use a forma `-kn=VALOR`: com espaço, `-kn` engoliria o argumento seguinte.
+* `--prefix`/`--suffix` prepend/append texto ao nome de todos os ficheiros de resultado (o radical, antes da
+  extensão), em todos os modos de nomenclatura.
+
+`-sn` e `-kn` são mutuamente exclusivas. A extensão de cada ficheiro de resultado segue o formato do resultado (um
+ficheiro convertido para WebP recebe `.webp`, etc.), e a sua caixa segue o nome: um nome que reutiliza o nome de
+origem mantém a caixa original da extensão; um nome criado de raiz (`-sn`, `-kn`, `--prefix`/`--suffix`) usa a
+extensão em minúsculas.
+
+#### Agrupar os resultados: --zip
+
+Depois de a execução terminar, `--zip` escreve todos os ficheiros que foram gravados num único arquivo ZIP (armazenado,
+sem compressão):
+
+```
+optimize-images ./caixa -od ./feito --zip agrupado.zip
+```
+
+Os originais nunca são alterados: com `-od` os resultados vão para o diretório de saída e o arquivo espelha a
+sua organização; sem `-od` vão diretamente para o arquivo (são intermediados num diretório de saída temporário,
+removido depois de o arquivo ser escrito). Os nomes das entradas seguem as opções de nomenclatura e, quando `-od`
+é dado, espelham a sua organização (relativos ao diretório de saída). `--flat`, `-sn`, `-kn`, `--prefix` e
+`--suffix` também funcionam com `--zip` sozinho, dando nome às entradas com as mesmas regras (incluindo a
+desambiguação de colisões). O arquivo é escrito de forma atómica e é ignorado, com um aviso, quando nada foi
+gravado. Um arquivo existente nunca é sobrescrito: se o ficheiro de destino já existir, a execução é recusada
+antes de começar — escolha um nome de ficheiro diferente ou remova o arquivo existente.
 
 ### Utilização programática (como biblioteca)
 

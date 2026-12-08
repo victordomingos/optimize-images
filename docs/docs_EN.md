@@ -49,6 +49,11 @@ pure Python, but those packages and the features depending on them should be tre
             - [WebP method (compression effort)](#webp-method-compression-effort)
             - [Exact WebP encoding (transparent pixels)](#exact-webp-encoding-transparent-pixels)
     * [Other features](#other-features)
+    * [Multiple sources, output directory and naming](#multiple-sources-output-directory-and-naming)
+        - [Multiple paths and --from-list](#multiple-paths-and---from-list)
+        - [Output directory: -od/--output-dir and --flat](#output-directory--od--output-dir-and---flat)
+        - [Output naming: -sn, -kn, --prefix, --suffix](#output-naming--sn--kn---prefix---suffix)
+        - [Bundling the results: --zip](#bundling-the-results---zip)
 
 * **[Programmatic use (as a library)](#programmatic-use-as-a-library)**
     * [Optimize a single image](#optimize-a-single-image)
@@ -670,6 +675,89 @@ optimize-images --info photo.jpg
 
 `-i` must be used on its own, with only the image path: combined with any other option, it stops with a message
 and inspects nothing.
+
+### Multiple sources, output directory and naming
+
+Since version 2.3.0, a single run can take more than one source, write the results to a separate directory with
+controlled names, and bundle everything into a ZIP archive.
+
+#### Multiple paths and --from-list
+
+More than one path may be given on the command line; the sources are processed in the order given (files sorted
+within each source):
+
+```
+optimize-images ./inbox-1 ./inbox-2 photo.png
+```
+
+Alternatively, the list of paths can be read from a text file — one path per line, blank lines skipped:
+
+```
+optimize-images --from-list paths.txt
+```
+
+Paths listed in the file that do not exist are reported and skipped; the rest of the list is still processed. If a
+file is reachable through more than one source (e.g. the same directory given twice, or a directory and one of its
+files), it is processed only once.
+
+#### Output directory: -od/--output-dir and --flat
+
+By default the processed files replace the originals in place. With `-od`/`--output-dir` the results are written to
+another directory instead, and the source subdirectory structure is mirrored under it — the originals are left
+untouched:
+
+```
+optimize-images ./inbox -od ./done
+```
+
+The "only when smaller" rule still applies: originals that cannot be beaten are not copied to the output directory —
+unless `--full-set` is used. Use `--flat` to write everything directly into the output directory, without
+mirroring the subdirectory structure; files with the same name coming from different sources are then disambiguated
+automatically (`name_2.png`, `name_3.png`, ... in discovery order). The naming options below need an output folder:
+`-od`, or the `--zip` archive acting as one.
+
+With `--full-set` the output directory holds the complete set: every file that was not replaced by
+optimization (not smaller than the original, animated, or unreadable) is copied into it as-is, under the name the
+naming options gave it (the copied file keeps its source extension, since its bytes are unchanged). Copies are
+reported like any written file, so `--zip` collects them too. `--full-set` also works with `--zip` alone (no
+`-od`): the archive holds the complete set, and the originals are left untouched.
+
+#### Output naming: -sn, -kn, --prefix, --suffix
+
+With `-od`, the names of the result files can be controlled:
+
+* `-sn`/`--sequential-names` names each file with a sequential number (`0001.png`, `0002.jpg`, ...), in the order
+  the files are discovered. The number width follows the total number of files found.
+* `-kn`/`--keep-numbers` names each file after the number groups found in its name: e.g.
+  `Screenshot 2026-12-07 154332.png` becomes `20261207154332.png`. A number group is a maximal run of digits;
+  dots and colons between digits are treated as time separators and glued into the group (e.g.
+  `Captura de ecrã 2026-12-07, às 22.58.37.png` → `20261207225837.png`). Use `-kn=all` (the default) to
+  concatenate every group, or `-kn=first`/`-kn=last` to keep just one; files without digits keep their name. Use
+  the `-kn=VALUE` form: with a space, `-kn` would swallow the next argument.
+* `--prefix`/`--suffix` prepend/append text to the name of every result file (the stem, before the extension), in
+  every naming mode.
+
+`-sn` and `-kn` are mutually exclusive. The extension of each result file follows the format of the result (a file
+converted to WebP gets `.webp`, etc.), and its case follows the name: a name that reuses the source filename keeps the
+extension's original case; a newly created name (`-sn`, `-kn`, `--prefix`/`--suffix`) uses the lowercase extension.
+
+#### Bundling the results: --zip
+
+After the batch finishes, `--zip` writes all files that were written into a single ZIP archive (stored, no
+compression):
+
+```
+optimize-images ./inbox -od ./done --zip bundle.zip
+```
+
+The originals are never touched: with `-od` the results go to the output directory and the archive mirrors its
+layout; without `-od` they go straight into the archive (they are staged in a temporary output folder, removed
+after the archive is built). Entry names follow the naming options and mirror the `-od` layout when one is given
+(relative to the output directory). `--flat`, `-sn`, `-kn`, `--prefix` and `--suffix` also work with `--zip`
+alone, naming the entries with the same rules (including collision disambiguation). The archive is written
+atomically and is skipped, with a warning, when nothing was written. An existing archive is never overwritten:
+if the target file already exists, the run is rejected before processing — choose a different filename or
+remove the existing archive.
 
 ## Programmatic use (as a library)
 

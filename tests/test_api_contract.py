@@ -17,8 +17,9 @@ import inspect
 
 import pytest
 from PIL import Image
-from optimize_images.api import optimize_single_image, PublicTaskResult
-from optimize_images.data_structures import Task
+from optimize_images.api import optimize_single_image, PublicTaskResult, \
+    PublicBatchOptions
+from optimize_images.data_structures import Task, TaskResult
 
 # Parameters that must remain keyword-only-with-default so that positional
 # calls written for older versions keep working.
@@ -32,6 +33,7 @@ REQUIRED_RESULT_FIELDS = {
     "img", "orig_format", "result_format", "orig_mode", "result_mode",
     "orig_colors", "final_colors", "orig_size", "final_size", "was_optimized",
     "was_downsized", "had_exif", "has_exif", "ssim", "error",
+    "written_path",
 }
 
 
@@ -86,6 +88,24 @@ def test_task_builds_with_defaults_for_conversion_fields():
     assert minimal.convert_to == "jpeg"
     assert minimal.ssim_min is None
     assert minimal.jpeg_tables == "auto"
+
+
+def test_trailing_fields_have_defaults():
+    # F9 (email-image workflow) appends new fields last with defaults, so
+    # older positional/keyword construction keeps working as the structures
+    # grow. We assert the defaults exist and apply, not a fixed field count.
+    assert Task._field_defaults.get("extra_src_paths") == ()
+    assert TaskResult._field_defaults.get("written_path") is None
+    assert Task._field_defaults.get("full_set") is False
+    assert TaskResult._field_defaults.get("zip_name") is None
+    assert Task._field_defaults.get("zip_name") is None
+
+    opts = PublicBatchOptions(src_path="x")
+    assert opts.extra_src_paths == ()
+    assert opts.full_set is False
+    assert opts.zip_path is None
+    # Older positional construction of the options keeps working.
+    assert PublicBatchOptions("x").src_path == "x"
 
 
 if __name__ == "__main__":
