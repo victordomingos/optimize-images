@@ -162,7 +162,9 @@ def test_cli_finishes_when_one_file_is_too_large(tmp_path):
     env = {**os.environ, "PYTHONPATH": str(hooks),
            "PYTHONWARNINGS": "error::DeprecationWarning"}
     proc = run_cli(images, env=env)
-    assert proc.returncode == 0, proc.stderr[-2000:]
+    # A file above the pixel limit means the run did not process everything:
+    # exit 1 (2.3.0 exit-code contract), but the batch still finishes.
+    assert proc.returncode == 1, proc.stderr[-2000:]
     assert "Traceback" not in proc.stderr
     assert "Optimized 1 files" in proc.stdout
     assert "pixel limit" in proc.stdout
@@ -188,7 +190,9 @@ def test_cli_reports_ssim_out_of_memory(tmp_path):
     env = {**os.environ, "PYTHONPATH": str(hooks),
            "PYTHONWARNINGS": "error::DeprecationWarning"}
     proc = run_cli("-ssm", "0.9", images, env=env)
-    assert proc.returncode == 0, proc.stderr[-2000:]
+    # Out-of-memory errors mean the run did not process everything: exit 1
+    # (2.3.0 exit-code contract), but the batch still finishes.
+    assert proc.returncode == 1, proc.stderr[-2000:]
     assert "Traceback" not in proc.stderr
     assert proc.stdout.count("Not enough memory") == 2
     assert "-jobs" in proc.stdout

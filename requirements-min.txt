@@ -5,5 +5,5 @@ watchdog==6.0.0
 scikit-image==0.24.0
 numpy==1.26.4
 pyyaml>=6.0
-pytest>=8.4.2
+pytest>=9.0.3
 pytest-cov>=6.0

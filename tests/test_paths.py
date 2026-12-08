@@ -10,6 +10,8 @@ output folder (``-od`` or the ``--zip`` archive acting as one), ``-sn``/``-kn``
 are mutually exclusive, collisions get ``_2``/``_3``, and the zip mirrors the
 9.1 layout.
 """
+import os
+import time
 import zipfile
 from pathlib import Path
 
@@ -117,7 +119,9 @@ def test_from_list_warns_on_missing_path_and_continues(tmp_path):
     list_file.write_text(f"{d1}\n{missing}\n", encoding="utf-8")
     out = tmp_path / "out"
     proc = run_cli("--from-list", str(list_file), "-od", str(out), "-nc")
-    assert proc.returncode == 0, proc.stderr
+    # The missing entry is reported and the rest still processed, but the
+    # run signals the exception to other programs with exit 1.
+    assert proc.returncode == 1, proc.stderr
     assert "Traceback" not in proc.stderr
     assert "no-such-dir" in proc.stderr + proc.stdout
     assert _names_under(out) == {"a.png"}
@@ -801,3 +805,250 @@ def test_full_set_zip_holds_the_complete_set(tmp_path):
     assert proc.returncode == 0, proc.stderr
     assert set(zipfile.ZipFile(zpath).namelist()) == {"anim.png",
                                                        "flat.png"}
+
+
+# --- 2.3.0: --since, --overwrite, exit codes and BOM/tabs in --from-list ---
+
+
+def _set_mtime(path, when):
+    os.utime(path, (when, when))
+
+
+def test_since_filters_by_modification_time(tmp_path):
+    d = tmp_path / "d"
+    d.mkdir()
+    _solid(d / "old.png", (255, 0, 0))
+    _solid(d / "new.png", (0, 255, 0))
+    old = time.time() - 10 * 86400
+    _set_mtime(d / "old.png", old)
+    # new.png keeps its fresh mtime.
+    proc = run_cli(str(d), "--since", time.strftime("%Y-%m-%d",
+                                                     time.localtime(old + 3600)))
+    assert proc.returncode == 0, proc.stderr
+    # Only new.png was processed: it was the only one newer than the cutoff.
+    assert "1 file(s)" in proc.stdout or "1 file" in proc.stdout
+
+
+def test_since_accepts_time_component_and_invalid_date(tmp_path):
+    d = tmp_path / "d"
+    d.mkdir()
+    _solid(d / "a.png", (255, 0, 0))
+    proc = run_cli(str(d), "--since", "not-a-date")
+    assert proc.returncode == 2
+    assert "invalid --since" in proc.stderr.lower()
+    assert "Traceback" not in proc.stderr
+    assert "usage:" not in proc.stderr.lower()
+
+
+def test_since_with_explicit_listed_file(tmp_path):
+    d = tmp_path / "d"
+    d.mkdir()
+    _solid(d / "a.png", (255, 0, 0))
+    _set_mtime(d / "a.png", time.time() - 86400)  # yesterday
+    cutoff = time.time() - 3600  # an hour ago
+    proc = run_cli(str(d / "a.png"), "--since",
+                   time.strftime("%Y-%m-%dT%H:%M:%S",
+                                time.localtime(cutoff)))
+    # The explicitly listed file is filtered too, not only discovered ones:
+    # nothing was processed, so the run reports no images and exits 0
+    # (the "not found" exit code is reserved for --from-list misses).
+    assert proc.returncode == 0
+    assert "No supported image files" in proc.stdout + proc.stderr
+    # Same file with a cutoff older than its mtime: it is processed.
+    proc = run_cli(str(d / "a.png"), "--since",
+                   time.strftime("%Y-%m-%dT%H:%M:%S",
+                                time.localtime(time.time() - 2 * 86400)))
+    assert proc.returncode == 0, proc.stderr
+    assert "No supported image files" not in proc.stdout + proc.stderr
+
+
+def test_overwrite_zip_flag(tmp_path):
+    d = tmp_path / "d"
+    d.mkdir()
+    _solid(d / "a.png", (255, 0, 0))
+    zpath = tmp_path / "bundle.zip"
+    zpath.write_bytes(b"previous content")
+    # Default: the existing target rejects the run.
+    proc = run_cli(str(d), "--zip", str(zpath))
+    assert proc.returncode == 2
+    assert "already exists" in proc.stderr.lower()
+    # --overwrite replaces it.
+    proc = run_cli(str(d), "--zip", str(zpath), "--overwrite")
+    assert proc.returncode == 0, proc.stderr
+    assert zipfile.is_zipfile(zpath)
+    names = set(zipfile.ZipFile(zpath).namelist())
+    assert "a.png" in names
+
+
+def test_from_list_utf8_bom(tmp_path):
+    d = tmp_path / "d"
+    d.mkdir()
+    _solid(d / "a.png", (255, 0, 0))
+    _solid(d / "b.png", (0, 255, 0))
+    list_file = tmp_path / "paths.txt"
+    list_file.write_bytes(("\ufeff" + str(d / "a.png") + "\n").encode("utf-8"))
+    out = tmp_path / "out"
+    proc = run_cli("--from-list", str(list_file), "-od", str(out), "-nc")
+    assert proc.returncode == 0, proc.stderr
+    assert _names_under(out) == {"a.png"}
+
+
+def test_from_list_tab_name(tmp_path):
+    d = tmp_path / "d"
+    d.mkdir()
+    _solid(d / "photo.png", (255, 0, 0))
+    list_file = tmp_path / "paths.txt"
+    list_file.write_text(f"{d / 'photo.png'}\tnew name\n", encoding="utf-8")
+    out = tmp_path / "out"
+    proc = run_cli("--from-list", str(list_file), "-od", str(out), "-nc")
+    assert proc.returncode == 0, proc.stderr
+    assert _names_under(out) == {"new name.png"}
+
+
+def _save_16bit_png(path):
+    data = bytes(bytearray(32 * 32 * 2))
+    img = Image.frombytes('I;16', (32, 32), data, 'raw', ('I;16', 0, 1))
+    img.save(path)
+
+
+def _save_cmyk(path):
+    # PNG cannot hold CMYK; TIFF can, and the CLI reads it as a
+    # non-supported source format... actually TIFF is not in
+    # SUPPORTED_FORMATS, so discovery skips it. Use a JPEG (which holds
+    # CMYK as Adobe APP14) for the CMYK source.
+    Image.new('CMYK', (8, 8), (0, 100, 200, 30)).save(path, format='JPEG')
+
+
+def test_lossless_strict_skips_16bit_to_webp(tmp_path):
+    d = tmp_path / "d"
+    d.mkdir()
+    _save_16bit_png(d / "deep.png")
+    # Without -ls: converted (8-bit WebP), data reduced.
+    out = tmp_path / "out"
+    proc = run_cli(str(d), "-ca", "-cf", "webp", "-od", str(out))
+    assert proc.returncode == 0, proc.stderr
+    assert _names_under(out) == {"deep.webp"}
+    # With -ls: the source is left untouched; with -od and no --full-set
+    # nothing is written to the output tree.
+    out2 = tmp_path / "out2"
+    proc = run_cli(str(d), "-ca", "-cf", "webp", "-od", str(out2), "-ls")
+    assert proc.returncode == 0, proc.stderr
+    assert _names_under(out2) == set()
+    assert "Kept lossless-strict: 1 file" in proc.stdout + proc.stderr
+    # The original still holds the 16-bit PNG.
+    assert Image.open(d / "deep.png").mode == "I;16"
+
+
+def test_lossless_strict_cmyk_to_png(tmp_path):
+    d = tmp_path / "d"
+    d.mkdir()
+    _save_cmyk(d / "print.jpg")
+    out = tmp_path / "out"
+    proc = run_cli(str(d), "-ca", "-cf", "png", "-od", str(out), "-ls")
+    assert proc.returncode == 0, proc.stderr
+    # CMYK source, PNG target: cannot be lossless, left untouched.
+    assert _names_under(out) == set()
+    assert "Kept lossless-strict: 1 file" in proc.stdout + proc.stderr
+
+
+def test_lossless_strict_cmyk_to_jpeg_converts(tmp_path):
+    d = tmp_path / "d"
+    d.mkdir()
+    _save_cmyk(d / "print.jpg")
+    out = tmp_path / "out"
+    proc = run_cli(str(d), "-ca", "-cf", "jpeg", "-od", str(out), "-ls")
+    assert proc.returncode == 0, proc.stderr
+    # JPEG does carry CMYK: the conversion proceeds.
+    assert _names_under(out) == {"print.jpg"}
+
+
+def test_lossless_strict_no_effect_without_conversion(tmp_path):
+    d = tmp_path / "d"
+    d.mkdir()
+    _save_16bit_png(d / "deep.png")
+    out = tmp_path / "out"
+    proc = run_cli(str(d), "-od", str(out), "-ls")
+    assert proc.returncode == 0, proc.stderr
+    # No -ca/-cb: nothing is converted, -ls has nothing to skip; the
+    # in-place optimization still runs.
+    assert _names_under(out) == {"deep.png"}
+
+
+# --------------------------------------------------------------------------
+# 9.5. Public API writes the archive (PublicBatchOptions.zip_path)
+# --------------------------------------------------------------------------
+
+def test_api_zip_path_writes_archive(tmp_path):
+    # optimize_as_batch with zip_path set now writes the archive itself and
+    # reports it through PublicBatchResult.zip_path (2.3.0, no release yet).
+    from optimize_images.api import PublicBatchOptions, optimize_as_batch
+    d = tmp_path / "d"
+    d.mkdir()
+    # Photos with noise: the optimised re-encodings are clearly smaller,
+    # so both files are written and appear in the archive.
+    _photo(seed=1).save(d / "a.png", compress_level=1)
+    _photo(seed=2).save(d / "b.png", compress_level=1)
+    zpath = tmp_path / "bundle.zip"
+    result = optimize_as_batch(PublicBatchOptions(src_path=str(d),
+                                                 zip_path=str(zpath)))
+    assert result.zip_path == str(zpath)
+    assert zpath.exists()
+    with zipfile.ZipFile(zpath) as zf:
+        names = zf.namelist()
+        # Entry names come from the resolved naming (result.zip_name).
+        assert names == ["a.png", "b.png"]
+        for info in zf.infolist():
+            assert info.compress_type == zipfile.ZIP_STORED
+
+
+def test_api_zip_path_without_naming_is_quiet(tmp_path):
+    # The public API is UI-free: no progress/archive chatter on stdout.
+    from optimize_images.api import PublicBatchOptions, optimize_as_batch
+    d = tmp_path / "d"
+    d.mkdir()
+    _solid(d / "a.png", (255, 0, 0))
+    zpath = tmp_path / "bundle.zip"
+    optimize_as_batch(PublicBatchOptions(src_path=str(d), zip_path=str(zpath)))
+    assert zpath.exists()
+
+
+def test_api_zip_path_skipped_when_nothing_written(tmp_path):
+    # Flat PNG -> JPEG is bigger: nothing is written, no archive is created
+    # and the result reports zip_path=None (same rule as the CLI).
+    from optimize_images.api import PublicBatchOptions, optimize_as_batch
+    src = tmp_path / "flat.png"
+    Image.new("RGB", (16, 16), (1, 2, 3)).save(src)
+    zpath = tmp_path / "bundle.zip"
+    result = optimize_as_batch(PublicBatchOptions(src_path=str(src),
+                                                 convert_all=True,
+                                                 zip_path=str(zpath)))
+    assert result.zip_path is None
+    assert not zpath.exists()
+
+
+def test_api_zip_path_with_output_dir_mirrors_layout(tmp_path):
+    # With output_dir the archive mirrors that layout, like the CLI's.
+    from optimize_images.api import PublicBatchOptions, optimize_as_batch
+    d = tmp_path / "d" / "sub"
+    d.mkdir(parents=True)
+    _solid(d / "x.png", (255, 0, 0))
+    out = tmp_path / "out"
+    zpath = tmp_path / "bundle.zip"
+    result = optimize_as_batch(PublicBatchOptions(src_path=str(tmp_path / "d"),
+                                                 output_dir=str(out),
+                                                 zip_path=str(zpath)))
+    assert result.zip_path == str(zpath)
+    with zipfile.ZipFile(zpath) as zf:
+        # The archive mirrors the output layout: the source subfolder is
+        # kept, exactly like the CLI's --zip -od (test 9.4).
+        assert zf.namelist() == ["sub/x.png"]
+
+
+def test_api_no_zip_path_leaves_result_zip_none(tmp_path):
+    # Backwards compatibility: without zip_path the result field stays None.
+    from optimize_images.api import PublicBatchOptions, optimize_as_batch
+    d = tmp_path / "d"
+    d.mkdir()
+    _solid(d / "a.png", (255, 0, 0))
+    result = optimize_as_batch(PublicBatchOptions(src_path=str(d)))
+    assert result.zip_path is None

@@ -1,14 +1,40 @@
 # encoding: utf-8
 """Bundle the files written by a batch run into a ZIP archive (the CLI's
---zip option).
+--zip option, and PublicBatchOptions.zip_path via the public API).
 
-CLI-only concern: the public API hands out per-file entry names
-(result.zip_name) and leaves archiving to the caller, so this module is
-not part of the supported import surface (only optimize_images.api is).
+Internal module: not part of the supported import surface (only
+optimize_images.api is).
 """
 import os
 import sys
 import zipfile
+
+
+def write_zip(zip_path: str, entries: list, quiet: bool = False) -> None:
+    """Write the stored (uncompressed) ZIP archive described by *entries*.
+
+    *entries* is a list of ``(arcname, path)`` pairs; the archive is written
+    atomically (tmp file + os.replace) and skipped (with a warning) when
+    empty. Used by the CLI (--zip) and by the public API (optimize_as_batch
+    with PublicBatchOptions.zip_path). The public API is UI-free, so it
+    passes quiet=True and reports through the result instead.
+    """
+    if not entries:
+        if not quiet:
+            print("\nNo files were written; the --zip archive was skipped.",
+                  file=sys.stderr)
+        return
+    entries = sorted(entries)
+    parent = os.path.dirname(zip_path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    tmp_path = zip_path + '.tmp'
+    with zipfile.ZipFile(tmp_path, 'w', zipfile.ZIP_STORED) as zf:
+        for arc, path in entries:
+            zf.write(path, arcname=arc)
+    os.replace(tmp_path, zip_path)
+    if not quiet:
+        print(f"\nZIP archive written: {zip_path} ({len(entries)} file(s))")
 
 
 def build_zip(zip_path: str, written_paths: list, output_dir) -> None:
@@ -33,13 +59,4 @@ def build_zip(zip_path: str, written_paths: list, output_dir) -> None:
         else:
             arc = os.path.basename(path).replace(os.sep, '/')
         entries.append((arc, path))
-    entries.sort()
-    parent = os.path.dirname(zip_path)
-    if parent:
-        os.makedirs(parent, exist_ok=True)
-    tmp_path = zip_path + '.tmp'
-    with zipfile.ZipFile(tmp_path, 'w', zipfile.ZIP_STORED) as zf:
-        for arc, path in entries:
-            zf.write(path, arcname=arc)
-    os.replace(tmp_path, zip_path)
-    print(f"\nZIP archive written: {zip_path} ({len(entries)} file(s))")
+    write_zip(zip_path, entries)

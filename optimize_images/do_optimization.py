@@ -5,6 +5,7 @@ import shutil
 
 from PIL import Image
 from optimize_images.data_structures import Task, TaskResult
+from optimize_images.formats import encodes_losslessly
 from optimize_images.img_convert import convert_image
 from optimize_images.img_info import is_big_png_photo
 from optimize_images.img_optimize_jpg import optimize_jpg
@@ -54,11 +55,14 @@ def _file_size(task: Task) -> int:
 def _skipped_result(task: Task, img_format: str,
                     orig_mode: str, orig_size: int,
                     error: str = '',
-                    had_exif: bool = False) -> TaskResult:
+                    had_exif: bool = False,
+                    lossless_strict: bool = False) -> TaskResult:
     """Build a skipped TaskResult for a file that could not be optimized.
 
     ``error`` is one of ``"out_of_memory"``, ``"image_too_large"``, or the
     empty string (meaning an unreadable / unsupported file).
+    ``lossless_strict`` marks a file -ls left untouched because the source
+    mode cannot be encoded losslessly in the conversion target.
     """
     return TaskResult(
         img=task.src_path,
@@ -77,6 +81,7 @@ def _skipped_result(task: Task, img_format: str,
         output_config=task.output_config,
         ssim=None,
         error=error if error else None,
+        lossless_strict=lossless_strict,
     )
 
 
@@ -125,6 +130,13 @@ def _dispatch(task: Task) -> TaskResult:
 
         target = _conversion_target(task, img_format)
         if target is not None:
+            if task.lossless_strict and \
+                    not encodes_losslessly(orig_mode, target):
+                # -ls: this source mode cannot be encoded losslessly in the
+                # target; leave the file untouched.
+                img.close()
+                return _skipped_result(task, img_format, orig_mode,
+                                       orig_size, lossless_strict=True)
             try:
                 exif = img.getexif()
                 had_exif = bool(exif and len(exif) > 0)

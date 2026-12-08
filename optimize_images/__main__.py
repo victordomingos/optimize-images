@@ -66,11 +66,25 @@ def main():
         if hasattr(stream, 'reconfigure'):
             stream.reconfigure(errors="replace")
     args = get_args()
+    # get_args() appends three bookkeeping elements after the optimize_batch
+    # parameters: the --from-list "path not found" count, the TAB-name
+    # overrides and the -ls/--lossless-strict flag. The count only feeds the
+    # summary and the exit code; the overrides feed the naming resolver; -ls
+    # feeds the conversion gate.
+    missing_from_list = args[-3]
+    overrides = args[-2]
+    memory_errors = 0
     try:
-        optimize_batch(*args)
+        memory_errors = optimize_batch(*args[:-3], stem_overrides=overrides,
+                                       lossless_strict=args[-1]) or 0
     except (OIImagesNotFoundError, OIInvalidPathError, OIKeyboardInterrupt,
             OISSIMNotAvailableError, OIWatchStoppedError) as ex:
         print(ex.message)
+    # Signal exceptions to other programs: exit 1 when the run could not
+    # process everything it was asked to (missing --from-list paths, files
+    # skipped for lack of memory or because they were too large).
+    if missing_from_list or memory_errors:
+        sys.exit(1)
 
 
 def optimize_batch(src_path, watch_dir, recursive, quality, remove_transparency,
@@ -82,7 +96,9 @@ def optimize_batch(src_path, watch_dir, recursive, quality, remove_transparency,
                    webp_exact=False, extra_src_paths=(), output_dir=None,
                    flat=False, sequential_names=False, keep_numbers=None,
                    prefix='', suffix='', zip_path=None,
-                   full_set=False):
+                   full_set=False, since=None, overwrite=False,
+                   missing_paths=0, stem_overrides=None,
+                   lossless_strict=False):
     appstart = timer()
     line_width, our_pool_executor, workers = adjust_for_platform()
 
@@ -113,6 +129,8 @@ def optimize_batch(src_path, watch_dir, recursive, quality, remove_transparency,
     total_src_size = 0
     total_bytes_saved = 0
     memory_errors = 0
+    lossless_kept = 0  # -ls left these untouched
+    not_found = missing_paths  # --from-list entries that do not exist
 
     # --zip without -od: the archive acts as the output folder, but the
     # originals must never be touched. Stage the results in a temporary
@@ -159,6 +177,9 @@ def optimize_batch(src_path, watch_dir, recursive, quality, remove_transparency,
         suffix=suffix,
         full_set=full_set,
         zip_path=zip_path,
+        modified_after=since,
+        stem_overrides=stem_overrides,
+        lossless_strict=lossless_strict,
     )
 
     if watch_dir:
@@ -174,7 +195,7 @@ def optimize_batch(src_path, watch_dir, recursive, quality, remove_transparency,
                 total_bytes_saved += public_result.orig_size - public_result.final_size
             else:
                 skipped_files += 1
-            if public_result.error == 'out_of_memory':
+            if public_result.error in ('out_of_memory', 'image_too_large'):
                 memory_errors += 1
 
             if output_config.quiet_mode or output_config.show_only_summary:
@@ -243,8 +264,10 @@ def optimize_batch(src_path, watch_dir, recursive, quality, remove_transparency,
                 total_bytes_saved += result.orig_size - result.final_size
             else:
                 skipped_files += 1
-            if result.error == 'out_of_memory':
+            if result.error in ('out_of_memory', 'image_too_large'):
                 memory_errors += 1
+            if result.lossless_strict:
+                lossless_kept += 1
             if result.written_path:
                 written_paths.append(result.written_path)
 
@@ -283,10 +306,15 @@ def optimize_batch(src_path, watch_dir, recursive, quality, remove_transparency,
         time_passed = timer() - appstart
         show_final_report(found_files, optimized_files, total_src_size,
                           total_bytes_saved, time_passed, output_config,
-                          memory_errors=memory_errors)
+                          memory_errors=memory_errors, not_found=not_found,
+                          lossless_kept=lossless_kept)
     else:
         msg = "\nNo supported image files were found in the specified directory."
         raise OIImagesNotFoundError(msg)
+    # main() turns this into exit code 1: files skipped for lack of memory
+    # or because they were too large mean the run did not process everything
+    # it was asked to.
+    return memory_errors
 
 
 if __name__ == "__main__":

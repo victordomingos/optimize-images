@@ -54,6 +54,9 @@ pure Python, but those packages and the features depending on them should be tre
         - [Output directory: -od/--output-dir and --flat](#output-directory--od--output-dir-and---flat)
         - [Output naming: -sn, -kn, --prefix, --suffix](#output-naming--sn--kn---prefix---suffix)
         - [Bundling the results: --zip](#bundling-the-results---zip)
+        - [Filtering by date: --since](#filtering-by-date---since)
+        - [Lossless-strict conversions: -ls/--lossless-strict](#lossless-strict-conversions--ls--lossless-strict)
+        - [Exit code](#exit-code)
 
 * **[Programmatic use (as a library)](#programmatic-use-as-a-library)**
     * [Optimize a single image](#optimize-a-single-image)
@@ -570,6 +573,14 @@ optimize-images -cb -fd ./
 optimize-images --convert-big --force-delete
 ```
 
+Some source modes cannot be encoded losslessly in the target (16-bit/32-bit samples are stored as 8-bit by every
+target; CMYK is only carried by JPEG). Use `-ls` (or `--lossless-strict`) to skip the conversion for those files —
+they are left exactly as they are and counted in the final summary:
+
+```
+optimize-images -ca -cf webp -ls ./
+```
+
 ##### Changing the default background color
 
 By default, a white background is used when removing transparency, when converting to JPEG, and when computing the
@@ -696,9 +707,14 @@ Alternatively, the list of paths can be read from a text file — one path per l
 optimize-images --from-list paths.txt
 ```
 
-Paths listed in the file that do not exist are reported and skipped; the rest of the list is still processed. If a
-file is reachable through more than one source (e.g. the same directory given twice, or a directory and one of its
-files), it is processed only once.
+Paths listed in the file that do not exist are reported and skipped; the rest of the list is still processed, and the
+missing entries are counted in the final summary ("Not found: N file(s)."). A run that had to skip such entries exits
+with code 1 (see [Exit code](#exit-code)). The list file is read as UTF-8 with BOM support, so a list saved by
+PowerShell 5.1 or Notepad works as-is.
+
+A line may carry an alternative result name after a TAB character (`path<TAB>name`): the name replaces the file's stem
+for every naming option (the extension written in the name is ignored — the result extension follows the normal
+rules). `-sn` still wins over the TAB name (the number is the name there).
 
 #### Output directory: -od/--output-dir and --flat
 
@@ -756,8 +772,41 @@ after the archive is built). Entry names follow the naming options and mirror th
 (relative to the output directory). `--flat`, `-sn`, `-kn`, `--prefix` and `--suffix` also work with `--zip`
 alone, naming the entries with the same rules (including collision disambiguation). The archive is written
 atomically and is skipped, with a warning, when nothing was written. An existing archive is never overwritten:
-if the target file already exists, the run is rejected before processing — choose a different filename or
-remove the existing archive.
+if the target file already exists, the run is rejected before processing — choose a different filename, remove
+the existing archive, or use `--overwrite` to replace it.
+
+#### Filtering by date: --since
+
+`--since` processes only the files whose last-modified time is newer than the given instant. The value is ISO 8601 —
+`YYYY-MM-DD` or `YYYY-MM-DDTHH:MM[:SS]`, in local time:
+
+```
+optimize-images ./screenshots --since 2026-12-01
+```
+
+Useful for screenshot folders: only the captures taken since a given moment are optimized. The filter applies to
+discovered files and to explicitly listed ones alike. Batch runs only — watch mode already processes just the files
+that arrive while it runs.
+
+#### Lossless-strict conversions: -ls/--lossless-strict
+
+With `-ca`/`-cb`, the conversion re-encodes every source in the target format. Some source modes cannot be encoded
+losslessly in most targets: 16-bit/32-bit samples are stored as 8-bit by every target in the registry, and CMYK is
+only carried by JPEG. `-ls`/`--lossless-strict` skips the conversion for those files — they are left exactly as they
+are and counted in the final summary ("Kept lossless-strict: N file(s)."):
+
+```
+optimize-images ./inbox -ca -cf webp -ls
+```
+
+Note that this does not make in-place optimization lossless: `-ls` only guards the *conversion* step.
+
+#### Exit code
+
+A successful run exits with code 0. A run exits with code 1 when it could not process everything it was asked to:
+`--from-list` entries whose path does not exist, or files skipped for lack of memory / being too large. An argument
+error exits with code 2. Script accordingly: a non-zero exit does not mean nothing was processed, only that some
+files were left behind.
 
 ## Programmatic use (as a library)
 
@@ -903,8 +952,15 @@ was not computed — when only `ssim_min` was given and the file was rejected by
 the size check, when scikit-image is missing and `show_ssim` was requested,
 or when the score was not otherwise requested), `error` (None, `"out_of_memory"` when
 a MemoryError was caught, or `"image_too_large"` when the image exceeds Pillow's pixel limit), and the flags
-`was_optimized`, `was_downsized`, `had_exif`, `has_exif`. `optimize_as_batch`
+`was_optimized`, `was_downsized`, `had_exif`, `has_exif`, `lossless_strict` (True when `-ls`/`lossless_strict` left
+the file untouched). `optimize_as_batch`
 returns a `PublicBatchResult` with the file list plus aggregate counts, total size, bytes saved and elapsed seconds.
+
+When `PublicBatchOptions.zip_path` is set, `optimize_as_batch` writes the stored (uncompressed) ZIP archive itself —
+with an `output_dir` the archive mirrors that layout, without one the naming options resolve the entry names (each
+result's `zip_name`) — and the path appears in `PublicBatchResult.zip_path` (None when nothing was written, so the
+archive is skipped, just like the CLI's `--zip`). `optimize_as_batch_stream` stays streaming: it hands out the
+per-result `zip_name` and leaves archiving to the caller.
 
 ### Notes
 

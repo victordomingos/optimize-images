@@ -43,13 +43,42 @@ v.2.3.0 - (unreleased)
    (extension case follows the name), with the naming options applied to
    the stem, and are included in --zip. Without -od, --full-set works with
    --zip: the complete set goes into the archive.
+ * New: --since DATE filters the batch by last-modified time: only files
+   newer than the given instant are processed (ISO 8601: YYYY-MM-DD or
+   YYYY-MM-DDTHH:MM[:SS], local time). Useful for screenshot folders: only
+   the captures taken since a given moment are optimized. Applies to
+   discovered and explicitly listed files alike. Batch runs only (watch
+   mode already processes just the files that arrive while it runs).
+ * New: --overwrite replaces an existing --zip target. Without it, a run
+   whose --zip file exists is still rejected before processing.
+ * New: -ls/--lossless-strict (with -ca/-cb) skips the conversion for
+   files whose mode cannot be encoded losslessly in the target (16-bit/
+   32-bit samples into 8-bit targets, CMYK into non-JPEG targets). Those
+   files are left exactly as they are and counted in the final summary.
+ * New: --from-list files are read as UTF-8 with BOM support (a list
+   saved by PowerShell 5.1 or Notepad no longer corrupts the first line).
+   A line may carry an alternative result name after a TAB character
+   (path<TAB>name): the name replaces the file's stem for the naming
+   options; extensions written in the name are ignored (the result
+   extension follows the normal rules). -sn still wins over the TAB name.
+ * Behaviour change: the final summary now reports "Not found: N
+   file(s)." for --from-list entries whose path does not exist, and the
+   process exits with code 1 when the run could not process everything it
+   was asked to (missing --from-list entries, files skipped for lack of
+   memory or being too large). Previously the exit code was always 0.
  * Public API (backwards compatible): new keyword-only, defaulted fields
    appended to PublicBatchOptions (extra_src_paths, output_dir, flat,
-   sequential_names, keep_numbers, prefix, suffix, full_set, zip_path)
-   and new PublicTaskResult fields written_path (the path the result was
-   written to, None when nothing was written) and zip_name (the archive
-   entry name, None when the run has no archive or -od decided the
-   layout).
+   sequential_names, keep_numbers, prefix, suffix, full_set, zip_path,
+   modified_after, stem_overrides, lossless_strict) and new PublicTaskResult
+   fields written_path (the path the result was written to, None when
+   nothing was written), zip_name (the archive entry name, None when the
+   run has no archive or -od decided the layout) and lossless_strict
+   (True when -ls left the file untouched). When PublicBatchOptions.zip_path
+   is set, optimize_as_batch() now writes the ZIP archive itself and
+   reports it through the new PublicBatchResult.zip_path field (None when
+   nothing was written, so the archive is skipped, like the CLI's --zip);
+   previously the field was ignored by the API. optimize_as_batch_stream()
+   stays streaming (per-result zip_name, archiving left to the caller).
  * New WebP option: -we/--webp-exact (WebP, conversion to WebP) preserves
    the exact RGB colours of fully transparent pixels when encoding WebP. By
    default, the encoder replaces those colours with one that compresses

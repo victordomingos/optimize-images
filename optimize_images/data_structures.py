@@ -1,4 +1,5 @@
 # encoding: utf-8
+import datetime
 from dataclasses import dataclass
 from io import BytesIO
 from typing import NamedTuple, Tuple, Optional, List
@@ -50,6 +51,9 @@ class Task(NamedTuple):
     # created name (-sn/-kn/--prefix/--suffix) lowercases them. Only read
     # by the --full-set copy path (-od runs).
     preserve_ext_case: bool = False
+    # 2.3.0: -ls/--lossless-strict: leave the file untouched when the
+    # source mode cannot be encoded losslessly in the conversion target.
+    lossless_strict: bool = False
 
 
 class TaskResult(NamedTuple):
@@ -74,6 +78,8 @@ class TaskResult(NamedTuple):
     # F9: relative name (POSIX-style) the file gets inside the --zip archive,
     # None when the run has no archive or -od already decided the layout
     zip_name: Optional[str] = None
+    # 2.3.0: True when -ls/--lossless-strict left the file untouched
+    lossless_strict: bool = False
 
 
 class OptimizedImage(NamedTuple):
@@ -135,6 +141,14 @@ class BatchOptions:
     # F9: --zip archive path; when set without output_dir, the archive acts
     # as the output folder for the naming options (CLI layer resolves it)
     zip_path: Optional[str] = None
+    # 2.3.0: process only files whose last-modified time is newer than this
+    # (naive local datetime); None processes everything
+    modified_after: Optional[datetime] = None
+    # 2.3.0: --from-list TAB names, realpath -> alternative stem. Internal;
+    # the public API does not expose it yet.
+    stem_overrides: Optional[dict] = None
+    # 2.3.0: -ls/--lossless-strict
+    lossless_strict: bool = False
 
 
 @dataclass

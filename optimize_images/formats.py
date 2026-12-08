@@ -123,3 +123,31 @@ def normalize_target(value: str) -> str:
             f"Unsupported convert_to target {value!r}. "
             f"Available targets: {allowed}.")
     return target
+
+
+# Source modes whose depth Pillow silently reduces on encode: WebP and the
+# other 8-bit targets store 16-bit samples as 8-bit, so the samples above
+# 255 are lost. 'I' (32-bit int) is reduced the same way.
+_HIGH_DEPTH_MODES = ('I', 'I;16', 'I;16B', 'I;16L', 'I;16N')
+
+
+def encodes_losslessly(mode: str, target: str) -> bool:
+    """True when a source image in *mode* can be encoded into *target*
+    without losing information that the mode carries.
+
+    Used by -ls/--lossless-strict to skip conversions that would silently
+    reduce the source: 16-bit/32-bit samples always land in 8-bit targets
+    (every target in the registry is 8-bit), and CMYK only survives in
+    JPEG. Alpha is NOT considered: transparency handling (removal,
+    flattening) is an explicit, separate option, not a silent loss.
+    """
+    target = (target or 'jpeg').strip().lower()
+    if target == 'jpg':
+        target = 'jpeg'
+    if mode in _HIGH_DEPTH_MODES:
+        return False
+    if mode == 'CMYK':
+        # Only JPEG writes CMYK (as an Adobe APP14 transform); every other
+        # target forces an RGB conversion.
+        return target == 'jpeg'
+    return True

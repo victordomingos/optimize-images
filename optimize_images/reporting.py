@@ -173,7 +173,9 @@ def show_final_report(found_files: int,
                       bytes_saved: int,
                       time_passed: float,
                       output_config: OutputConfiguration,
-                      memory_errors: int = 0):
+                      memory_errors: int = 0,
+                      not_found: int = 0,
+                      lossless_kept: int = 0):
     """
     Show a final report with the time spent and filesize savings
 
@@ -182,6 +184,9 @@ def show_final_report(found_files: int,
     :param src_size: original sum of file sizes
     :param bytes_saved: savings in file sizes (sum)
     :param time_passed: specify -1 in order to hide this (watch directory)
+    :param memory_errors: files skipped for lack of memory or being too large
+    :param not_found: --from-list entries whose path does not exist
+    :param lossless_kept: -ls left these untouched (lossy conversion skipped)
     """
 
     if output_config.quiet_mode:
@@ -211,6 +216,15 @@ def show_final_report(found_files: int,
     if memory_errors:
         report += f"   {memory_errors} file(s) skipped for lack of memory. " \
                   f"Try a lower -jobs value.\n"
+    if not_found:
+        report += f"   Not found: {not_found} " \
+                  f"{'file' if not_found == 1 else 'files'}. " \
+                  "Listed in --from-list but not present; skipped.\n"
+    if lossless_kept:
+        report += f"   Kept lossless-strict: {lossless_kept} " \
+                  f"{'file' if lossless_kept == 1 else 'files'}. " \
+                  "Conversion skipped: the source cannot be encoded " \
+                  "losslessly in the target (-ls).\n"
     print(report)
 
 

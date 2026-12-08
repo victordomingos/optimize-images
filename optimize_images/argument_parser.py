@@ -1,4 +1,5 @@
 # encoding: utf-8
+import datetime
 import os
 import platform
 import re
@@ -162,26 +163,68 @@ def _format_metadata(meta) -> str:
     return "\n".join(lines)
 
 
+def _parse_since(since: str, parser):
+    """Validate a --since value (ISO 8601: YYYY-MM-DD or
+    YYYY-MM-DDTHH:MM[:SS], local time) and return a datetime, or None.
+
+    datetime.fromisoformat accepts a superset of ISO 8601 (week dates,
+    fractional seconds, offsets); the value is accepted as given and any
+    offset is converted to local time, so the comparison with the files'
+    mtime (also local) is consistent.
+    """
+    if since is None:
+        return None
+    try:
+        dt = datetime.datetime.fromisoformat(since.strip())
+    except ValueError:
+        parser.error(f"invalid --since date: '{since}'. Use ISO 8601: "
+                      "YYYY-MM-DD or YYYY-MM-DDTHH:MM[:SS].")
+    if dt.tzinfo is not None:
+        dt = dt.astimezone().replace(tzinfo=None)
+    return dt
+
+
 def _read_from_list(list_path: str, parser) -> list:
     """Read a --from-list file: one path per line, blank lines skipped.
 
-    Listed paths that do not exist are reported and skipped (the rest of the
-    list is still processed).
+    A line may carry an alternative result name after a TAB character
+    (``path<TAB>name``): the name replaces the file's stem for every naming
+    option. Only the first TAB splits; extensions written in the name are
+    ignored (the result extension follows the normal rules). Listed paths
+    that do not exist are reported and skipped (the rest of the list is
+    still processed) and counted, so the summary can report them and the
+    exit code can signal them.
+
+    The file is read as UTF-8 with BOM support (utf-8-sig): lists saved by
+    PowerShell 5.1 or the Windows Notepad carry a BOM that would otherwise
+    corrupt the first line.
     """
     if not os.path.isfile(list_path):
         parser.error(f"the list file was not found: {list_path}")
     paths = []
-    with open(list_path, 'r', encoding='utf-8') as fh:
+    missing = 0
+    overrides = {}
+    with open(list_path, 'r', encoding='utf-8-sig') as fh:
         for line in fh:
             entry = line.strip()
             if not entry:
                 continue
-            entry = os.path.expanduser(entry)
-            if not os.path.exists(entry):
-                print(f"\nWarning: path not found, skipping: {entry}\n",
+            # path<TAB>name: split on the first TAB only; the name (when
+            # given) is the alternative stem, extension ignored.
+            path_part = entry.split('\t', 1)[0].strip()
+            name_part = entry.split('\t', 1)[1].strip() \
+                if '\t' in entry else None
+            path_part = os.path.expanduser(path_part)
+            if not os.path.exists(path_part):
+                print(f"\nWarning: path not found, skipping: {path_part}\n",
                       file=sys.stderr)
+                missing += 1
                 continue
-            paths.append(entry)
+            paths.append(path_part)
+            if name_part:
+                overrides[os.path.realpath(path_part)] = name_part
+    _read_from_list.missing = missing
+    _read_from_list.overrides = overrides
     return paths
 
 
@@ -441,6 +484,13 @@ def get_args():
                             default='jpeg',
                             help=_tagged('ALL', ct_help))
 
+    ls_help = 'With -ca/-cb: skip the conversion for files whose mode cannot ' \
+              'be encoded losslessly in the target (16-bit/32-bit samples ' \
+              'into 8-bit targets, CMYK into non-JPEG targets). Those files ' \
+              'are left exactly as they are and counted in the final summary.'
+    conv_group.add_argument('-ls', '--lossless-strict', action='store_true',
+                            help=_tagged('ALL', ls_help))
+
     fd_help = "Delete the original PNG file after a successful conversion."
     conv_group.add_argument('-fd', "--force-delete", action='store_true',
                             help=_tagged('PNG', fd_help))
@@ -517,16 +567,37 @@ def get_args():
                'options (--flat, -sn, -kn, --prefix, --suffix). --full-set ' \
                'works with it alone. Skipped with a warning when nothing was ' \
                'written. The run is rejected before processing if the target ' \
-               'file already exists.'
+               'file already exists, unless --overwrite is given.'
     out_group.add_argument('--zip', dest='zip_path', type=str, default=None,
                            help=zip_help)
 
+    ow_help = 'Overwrite the --zip target when it already exists. Without ' \
+              'this option, a run whose --zip target exists is rejected ' \
+              'before processing.'
+    out_group.add_argument('--overwrite', action='store_true',
+                           help=ow_help)
+
     fl_help = 'Read the list of paths to process from this text file: one ' \
               'path per line; blank lines are skipped, paths that do not ' \
-              'exist are reported and skipped. The paths given on the command ' \
-              'line are processed first, in the order given.'
+              'exist are reported and skipped (and counted in the final ' \
+              'summary). A line may carry an alternative result name after ' \
+              'a TAB character (path<TAB>name): the name replaces the ' \
+              'file\'s stem for the naming options; extensions written in ' \
+              'the name are ignored. The file is read as UTF-8 (a leading ' \
+              'BOM is ignored). The paths given on the command line are ' \
+              'processed first, in the order given.'
     out_group.add_argument('--from-list', dest='from_list', type=str,
                            default=None, help=fl_help)
+
+    since_help = 'Process only the files whose last-modified time is newer ' \
+                 'than the given date/time (ISO 8601: YYYY-MM-DD or ' \
+                 'YYYY-MM-DDTHH:MM[:SS], local time). Useful for screenshot ' \
+                 'folders: only the captures taken since a given moment are ' \
+                 'optimized and/or included in the output. Batch runs only ' \
+                 '(watch mode already processes just the files that arrive ' \
+                 'while it runs).'
+    out_group.add_argument('--since', dest='since', type=str, default=None,
+                           metavar='DATE', help=since_help)
 
     parser._positionals.title = parser._positionals.title.upper()
     parser._optionals.title = parser._optionals.title.upper()
@@ -557,12 +628,16 @@ def get_args():
     if args.full_set and not args.output_dir and not args.zip_path:
         parser.error("--full-set requires -od/--output-dir or --zip")
     if args.zip_path and not args.watch_directory and \
-            os.path.exists(args.zip_path):
+            os.path.exists(args.zip_path) and not args.overwrite:
         parser.error(f"the zip archive already exists: {args.zip_path}. "
-                     "Please choose a different filename or remove the "
-                     "existing archive.")
+                     "Please choose a different filename, remove the "
+                     "existing archive, or use --overwrite.")
+
+    since_dt = _parse_since(args.since, parser)
 
     paths = [os.path.expanduser(p) for p in args.path]
+    _read_from_list.missing = 0
+    _read_from_list.overrides = {}
     if args.from_list:
         paths.extend(_read_from_list(args.from_list, parser))
     if paths:
@@ -643,4 +718,6 @@ def get_args():
         args.webp_lossless, args.webp_method, args.ssim_min, args.show_ssim, \
         args.jpeg_tables, args.webp_exact, extra_src_paths, args.output_dir, \
         args.flat, args.sequential_names, args.keep_numbers, args.prefix, \
-        args.suffix, args.zip_path, args.full_set
+        args.suffix, args.zip_path, args.full_set, since_dt, \
+        args.overwrite, _read_from_list.missing, \
+        _read_from_list.overrides, args.lossless_strict

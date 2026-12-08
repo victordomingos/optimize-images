@@ -64,7 +64,7 @@ class OutputNamer:
     def __init__(self, output_dir: Optional[str], flat: bool,
                  sequential_names: bool,
                  keep_numbers: Optional[str], prefix: str, suffix: str,
-                 total: int):
+                 total: int, stem_overrides: Optional[dict] = None):
         self.output_dir = output_dir
         self.flat = flat
         self.sequential_names = sequential_names
@@ -72,6 +72,11 @@ class OutputNamer:
         self.prefix = prefix
         self.suffix = suffix
         self.total = total
+        # --from-list TAB names: realpath -> alternative stem. They replace
+        # the source stem in the default and -kn modes; -sn ignores them
+        # (the number is the name there). A key absent from the dict keeps
+        # its source name.
+        self._stem_overrides = stem_overrides or {}
         # Width of sequential numbers follows the discovered count.
         self._width = len(str(total)) if total > 0 else 1
         self._used: set = set()
@@ -99,11 +104,17 @@ class OutputNamer:
             directory = os.path.dirname(os.path.relpath(src_path,
                                                         source_root))
 
+        override = self._stem_overrides.get(os.path.realpath(src_path)) \
+            if self._stem_overrides else None
         reuse_source_name = reuses_source_name(
             self.sequential_names, self.keep_numbers,
-            self.prefix, self.suffix)
+            self.prefix, self.suffix) and override is None
         if self.sequential_names:
             stem = '{:0{}d}'.format(index + 1, self._width)
+        elif override is not None:
+            # A --from-list TAB name replaces the stem entirely; it is a new
+            # name, so the extension is lowercased (see below).
+            stem = override
         elif self.keep_numbers:
             base = os.path.basename(src_path)
             stem_base = os.path.splitext(base)[0]

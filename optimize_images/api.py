@@ -4,6 +4,7 @@ Public integration API for third-party applications.
 This module exposes stable, UI-free entry points to the image optimization
 logic of this package. Prefer using these functions over lower-level modules.
 """
+import datetime
 import os
 import sys
 import tempfile
@@ -36,6 +37,7 @@ from optimize_images.inmemory import optimize_image_data as _optimize_image_data
 from optimize_images.metadata import ImageMetadata, inspect_image
 from optimize_images.platforms import (adjust_for_platform, create_executor,
                                       effective_worker_count, sigint_deferred)
+from optimize_images.zip_bundle import write_zip
 from timeit import default_timer as timer
 from typing import Iterator, List, Callable, Optional
 from typing import Tuple
@@ -108,6 +110,16 @@ class PublicBatchOptions:
     # F9 (2.3.0): with output_dir, also copy files that were not replaced
     # into the output tree, so it holds the complete set
     full_set: bool = False
+    # 2.3.0: process only files whose last-modified time is newer than this
+    # (naive local datetime, like datetime.now()); None processes everything
+    modified_after: Optional[datetime] = None
+    # 2.3.0: --from-list TAB-name overrides (realpath -> alternative stem).
+    # The CLI fills this internally; third parties rarely need it, but it is
+    # part of the public options for completeness.
+    stem_overrides: Optional[dict] = None
+    # 2.3.0: -ls/--lossless-strict: leave files untouched when the source
+    # mode cannot be encoded losslessly in the conversion target.
+    lossless_strict: bool = False
 
 
 @dataclass(frozen=True)
@@ -132,6 +144,8 @@ class PublicTaskResult:
     # F9: relative name (POSIX-style) the file gets inside the --zip
     # archive (None when the run has no archive or -od decided the layout)
     zip_name: Optional[str] = None
+    # 2.3.0: True when -ls/--lossless-strict left the file untouched
+    lossless_strict: bool = False
 
 
 @dataclass(frozen=True)
@@ -143,6 +157,10 @@ class PublicBatchResult:
     total_src_size: int
     total_bytes_saved: int
     elapsed_seconds: float
+    # 2.3.0: path of the ZIP archive written by this call, when
+    # PublicBatchOptions.zip_path was set (None otherwise). The archive is
+    # stored (uncompressed) and written atomically.
+    zip_path: Optional[str] = None
 
 
 # -----------------------
@@ -191,6 +209,9 @@ def _to_internal_options(opts: PublicBatchOptions) -> _BatchOptions:
         suffix=opts.suffix,
         full_set=opts.full_set,
         zip_path=opts.zip_path,
+        modified_after=opts.modified_after,
+        stem_overrides=opts.stem_overrides,
+        lossless_strict=opts.lossless_strict,
     )
 
 
@@ -213,6 +234,7 @@ def _to_public_result(r: _TaskResult) -> PublicTaskResult:
         error=r.error,
         written_path=r.written_path,
         zip_name=r.zip_name,
+        lossless_strict=r.lossless_strict,
     )
 
 
@@ -262,6 +284,36 @@ def optimize_as_batch_stream(options: PublicBatchOptions) -> Iterator[PublicTask
             raise
 
 
+def _collect_zip_entries(options: PublicBatchOptions,
+                         results: List[PublicTaskResult]) -> list:
+    """Build the (arcname, path) entries for the --zip archive of an API run.
+
+    The archive follows the same rules as the CLI's: with an output directory
+    it mirrors that layout (entry names relative to the output root); without
+    one, the naming options have already resolved each entry name in
+    result.zip_name. Entries whose file was not written (skipped) are left
+    out; duplicates are removed.
+    """
+    entries = []
+    seen = set()
+    for r in results:
+        if r.written_path is None:
+            continue
+        key = os.path.realpath(r.written_path)
+        if key in seen:
+            continue
+        seen.add(key)
+        if options.output_dir:
+            arc = os.path.relpath(r.written_path,
+                                  options.output_dir).replace(os.sep, '/')
+        elif r.zip_name:
+            arc = r.zip_name
+        else:
+            arc = os.path.basename(r.written_path)
+        entries.append((arc, r.written_path))
+    return entries
+
+
 def optimize_as_batch(options: PublicBatchOptions) -> PublicBatchResult:
     start = timer()
     found_files = 0
@@ -281,6 +333,15 @@ def optimize_as_batch(options: PublicBatchOptions) -> PublicBatchResult:
         else:
             skipped_files += 1
 
+    # The archive is built once every result is in: the entry names depend
+    # on the full discovery (sequential names, collision disambiguation).
+    archive_written = None
+    if options.zip_path:
+        entries = _collect_zip_entries(options, results)
+        write_zip(options.zip_path, entries, quiet=True)
+        if entries:
+            archive_written = options.zip_path
+
     elapsed = timer() - start
     return PublicBatchResult(
         results=results,
@@ -290,6 +351,7 @@ def optimize_as_batch(options: PublicBatchOptions) -> PublicBatchResult:
         total_src_size=total_src_size,
         total_bytes_saved=total_bytes_saved,
         elapsed_seconds=elapsed,
+        zip_path=archive_written,
     )
 
 

@@ -54,6 +54,9 @@ puro, sendo que esses pacotes serão tratados como opcionais, tais como as funci
         - [Diretório de saída: -od/--output-dir e --flat](#diretório-de-saída--od--output-dir-e---flat)
         - [Nomenclatura de saída: -sn, -kn, --prefix, --suffix](#nomenclatura-de-saída--sn--kn---prefix---suffix)
         - [Agrupar os resultados: --zip](#agrupar-os-resultados---zip)
+        - [Filtrar por data: --since](#filtrar-por-data---since)
+        - [Conversões lossless-strict: -ls/--lossless-strict](#conversões-lossless-strict--ls--lossless-strict)
+        - [Código de saída](#código-de-saída)
 
 * **[Utilização programática (como biblioteca)](#utilização-programática-como-biblioteca)**
     * [Otimizar uma única imagem](#otimizar-uma-única-imagem)
@@ -590,6 +593,14 @@ Para forçar o apagamento dos ficheiros PNG originais ao converter, adicione o a
 optimize-images -cb -fd ./
 ```
 
+Alguns modos de origem não podem ser codificados sem perdas no destino (amostras de 16/32 bits são gravadas como 8
+bits por todos os destinos; CMYK só é suportado pelo JPEG). Use `-ls` (ou `--lossless-strict`) para saltar a
+conversão desses ficheiros — são deixados exatamente como estão e contados no resumo final:
+
+```
+optimize-images -ca -cf webp -ls ./
+```
+
 ##### Mudar a cor de fundo predefinida
 
 Por defeito, é aplicado um fundo branco ao remover a transparência, ao converter para JPEG e ao calcular o SSIM de uma
@@ -721,8 +732,14 @@ optimize-images --from-list caminhos.txt
 ```
 
 Os caminhos listados no ficheiro que não existirem são assinalados e ignorados; o resto da lista é processado na
-mesma execução. Se um ficheiro for alcançável por mais do que uma origem (por exemplo, o mesmo diretório dado duas
-vezes, ou um diretório e um dos seus ficheiros), é processado uma só vez.
+mesma execução, e as entradas em falta são contadas no resumo final ("Not found: N ficheiro(s)."). Uma execução que
+tenha de ignorar essas entradas termina com o código 1 (ver [Código de saída](#c%C3%B3digo-de-sa%C3%ADda)). O
+ficheiro de lista é lido como UTF-8 com suporte de BOM, pelo que uma lista gravada pelo PowerShell 5.1 ou pelo
+Notepad funciona como está.
+
+Uma linha pode levar um nome alternativo de resultado após um carácter TAB (`caminho<TAB>nome`): o nome substitui o
+radical do ficheiro para todas as opções de nomenclatura (a extensão escrita no nome é ignorada — a extensão do
+resultado segue as regras normais). `-sn` continua a vencer o nome do TAB (é o número que é o nome nesse caso).
 
 #### Diretório de saída: -od/--output-dir e --flat
 
@@ -782,7 +799,42 @@ removido depois de o arquivo ser escrito). Os nomes das entradas seguem as opç�
 `--suffix` também funcionam com `--zip` sozinho, dando nome às entradas com as mesmas regras (incluindo a
 desambiguação de colisões). O arquivo é escrito de forma atómica e é ignorado, com um aviso, quando nada foi
 gravado. Um arquivo existente nunca é sobrescrito: se o ficheiro de destino já existir, a execução é recusada
-antes de começar — escolha um nome de ficheiro diferente ou remova o arquivo existente.
+antes de começar — escolha um nome de ficheiro diferente, remova o arquivo existente, ou use `--overwrite` para o
+substituir.
+
+#### Filtrar por data: --since
+
+`--since` processa apenas os ficheiros cuja hora de última modificação seja posterior ao instante dado. O valor é
+ISO 8601 — `AAAA-MM-DD` ou `AAAA-MM-DDTHH:MM[:SS]`, em hora local:
+
+```
+optimize-images ./capturas --since 2026-12-01
+```
+
+Útil para pastas de capturas de ecrã: só as capturas tiradas desde um certo momento são otimizadas. O filtro aplica-se
+aos ficheiros descobertos e aos dados explicitamente na linha de comandos. Apenas em execuções de lote — o modo de
+monitorização já processa apenas os ficheiros que chegam enquanto corre.
+
+#### Conversões lossless-strict: -ls/--lossless-strict
+
+Com `-ca`/`-cb`, a conversão volta a codificar cada origem no formato de destino. Alguns modos de origem não podem
+ser codificados sem perdas na maioria dos destinos: amostras de 16/32 bits são gravadas como 8 bits por todos os
+destinos do registo, e CMYK só é suportado pelo JPEG. `-ls`/`--lossless-strict` salta a conversão desses ficheiros —
+são deixados exatamente como estão e contados no resumo final ("Kept lossless-strict: N ficheiro(s)."):
+
+```
+optimize-images ./caixa -ca -cf webp -ls
+```
+
+Note que isto não torna a otimização no local lossless: `-ls` só protege o passo de *conversão*.
+
+#### Código de saída
+
+Uma execução bem-sucedida termina com o código 0. Uma execução termina com o código 1 quando não conseguiu processar
+tudo o que lhe foi pedido: entradas de `--from-list` cujo caminho não existe, ou ficheiros ignorados por falta de
+memória / por serem demasiado grandes. Um erro de argumentos termina com o código 2. Escreva os seus scripts em
+consequência: uma saída não zero não significa que nada tenha sido processado, apenas que alguns ficheiros ficaram
+de trás.
 
 ### Utilização programática (como biblioteca)
 
@@ -929,9 +981,16 @@ que a qualidade é escolhida automaticamente. Cada imagem otimizada é reportada
 calculada — quando apenas `ssim_min` foi dado e o ficheiro foi rejeitado pela verificação de tamanho, quando o
 scikit-image está em falta e `show_ssim` foi pedido, ou quando a pontuação não foi solicitada), `error` (None,
 `"out_of_memory"` quando faltou memória, ou `"image_too_large"` quando a imagem excede o limite de pixels do Pillow),
-e os indicadores `was_optimized`, `was_downsized`, `had_exif`, `has_exif`. A função `optimize_as_batch` devolve um
+e os indicadores `was_optimized`, `was_downsized`, `had_exif`, `has_exif`, `lossless_strict` (True quando
+`-ls`/`lossless_strict` deixou o ficheiro intocado). A função `optimize_as_batch` devolve um
 `PublicBatchResult` com a lista de ficheiros, além das contagens agregadas, do tamanho total, dos bytes poupados e do
 tempo decorrido.
+
+Quando `PublicBatchOptions.zip_path` está definido, `optimize_as_batch` escreve o arquivo ZIP (stored, sem
+compressão) ele próprio — com `output_dir` o arquivo espelha esse layout, sem ele as opções de nomenclatura resolvem os
+nomes das entradas (o `zip_name` de cada resultado) — e o caminho aparece em `PublicBatchResult.zip_path` (None quando
+nada foi escrito, pelo que o arquivo é ignorado, tal como no `--zip` da CLI). `optimize_as_batch_stream` continua a
+fazer streaming: entrega os `zip_name` por resultado e deixa o arquivamento a quem chama.
 
 #### Notas
 

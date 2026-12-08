@@ -1,5 +1,5 @@
 -r requirements.txt
 pyyaml>=6.0
-pytest>=8.4.2
+pytest>=9.0.3
 scikit-image>=0.24
 pytest-cov>=6.0
