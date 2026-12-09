@@ -243,6 +243,15 @@ def _to_public_result(r: _TaskResult) -> PublicTaskResult:
 # -----------------------
 
 def optimize_as_batch_stream(options: PublicBatchOptions) -> Iterator[PublicTaskResult]:
+    if options.force_del and (options.output_dir or options.zip_path):
+        # Mirror of the CLI's -fd guard: force_del deletes the original in
+        # place; combined with an output folder or archive — whose whole
+        # point is keeping the originals untouched — it would only lose
+        # them, so the combination is rejected before processing.
+        raise ValueError(
+            "force_del=True deletes the original file in place; it cannot be "
+            "combined with output_dir or zip_path, which keep the originals "
+            "untouched.")
     validate_jpeg_tables(options.jpeg_tables)
     if options.ssim_min is not None:
         validate_ssim_min(options.ssim_min)

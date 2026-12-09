@@ -593,8 +593,10 @@ Para forçar o apagamento dos ficheiros PNG originais ao converter, adicione o a
 optimize-images -cb -fd ./
 ```
 
-O `-fd` não pode ser combinado com `-od`/`--output-dir` nem com `--zip`: ele apaga o original no local, e esses
-modos existem justamente para manter os originais intocados — a combinação é recusada antes do processamento.
+O `-fd` não pode ser combinado com `-od`/`--output-dir` nem com `--zip`: esses modos existem justamente para
+manter os originais intocados — a combinação é recusada antes do processamento (a API recusa `force_del=True`
+com `output_dir`/`zip_path` da mesma forma). O `-fd` só remove o ficheiro de origem quando o resultado fica com
+outro nome (conversão); a simples optimização no local mantém o ficheiro (substituído).
 
 Alguns modos de origem não podem ser codificados sem perdas no destino (amostras de 16/32 bits são gravadas como 8
 bits por todos os destinos; CMYK só é suportado pelo JPEG). Use `-ls` (ou `--lossless-strict`) para saltar a
@@ -1001,6 +1003,8 @@ compressão) ele próprio. A execução é não destrutiva, tal como no `--zip` 
 codificados vão diretamente para o arquivo — recolhidos em memória e escritos à medida que cada ficheiro termina,
 sem intermediários por ficheiro e com a memória limitada ao número de trabalhadores — pelo que os originais nunca
 são tocados e os nomes das entradas seguem as opções de nomenclatura; com ele, o arquivo espelha esse layout. O
+`force_del=True` combinado com `output_dir` ou `zip_path` é recusado (`ValueError`), por espelho da proteção do
+`-fd` na CLI; mantém a semântica de move para as execuções no local. O
 caminho do arquivo aparece em `PublicBatchResult.zip_path` (None quando nada foi escrito, pelo que o arquivo é
 ignorado, tal como no `--zip` da CLI). `optimize_as_batch_stream` continua a fazer streaming: processa os ficheiros
 no local (usar `output_dir` para escolher onde vão parar), entrega os `zip_name` por resultado e deixa o

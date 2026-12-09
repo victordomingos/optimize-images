@@ -573,8 +573,10 @@ optimize-images -cb -fd ./
 optimize-images --convert-big --force-delete
 ```
 
-`-fd` cannot be combined with `-od`/`--output-dir` or `--zip`: it deletes the original in place, and those modes exist
-precisely to keep the originals untouched — the combination is rejected before processing.
+`-fd` cannot be combined with `-od`/`--output-dir` or `--zip`: those modes exist precisely to keep the originals
+untouched — the combination is rejected before processing (the API rejects `force_del=True` with `output_dir`/
+`zip_path` the same way). `-fd` only removes the source file when the result ends up under a different name
+(conversion); a plain in-place optimization keeps the (replaced) file.
 
 Some source modes cannot be encoded losslessly in the target (16-bit/32-bit samples are stored as 8-bit by every
 target; CMYK is only carried by JPEG). Use `-ls` (or `--lossless-strict`) to skip the conversion for those files —
@@ -968,7 +970,9 @@ When `PublicBatchOptions.zip_path` is set, `optimize_as_batch` writes the stored
 The run is non-destructive, exactly like the CLI's `--zip`: without an `output_dir` the encoded results go straight
 into the archive — collected in memory and written as each file finishes, with no per-file intermediates and memory
 bounded by the worker count — so the originals are never touched and the entry names follow the naming options; with
-one, the archive mirrors that layout. The archive path appears in `PublicBatchResult.zip_path` (None when nothing
+one, the archive mirrors that layout. `force_del=True` combined with `output_dir` or `zip_path` is rejected
+(`ValueError`), mirroring the CLI's `-fd` guard; it keeps its move semantics for in-place runs. The archive path
+appears in `PublicBatchResult.zip_path` (None when nothing
 was written, so the archive is skipped, just like the CLI's `--zip`). `optimize_as_batch_stream` stays streaming: it
 processes the files in place (use `output_dir` to choose where they land), hands out the per-result `zip_name` and
 leaves archiving to the caller — except in memory-zip mode (`zip_path` set, no `output_dir`), where the stream

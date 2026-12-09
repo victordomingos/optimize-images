@@ -421,9 +421,14 @@ def save_compressed(src_path: str,
         keep/reject decision is made as usual, but the encoded bytes stay in
         the buffer for the caller to carry straight into the archive, so no
         per-file intermediate is created.
+
+        *force_delete* removes the source only when the kept result was
+        written under a different name (a conversion): an in-place
+        optimization replaces the source itself and keeps it.
     """
     final_size = tmp_buffer.getbuffer().nbytes
     orig_size: int = os.path.getsize(src_path)
+    wrote_elsewhere = False
 
     if is_worth_keeping(final_size, orig_size, compare_sizes,
                         ssim=ssim, ssim_min=ssim_min):
@@ -437,9 +442,16 @@ def save_compressed(src_path: str,
             tmp_buffer.seek(0)
             with open(target_path, 'wb') as file:
                 file.write(tmp_buffer.getbuffer())
+            wrote_elsewhere = os.path.normcase(
+                os.path.abspath(target_path)) != os.path.normcase(
+                    os.path.abspath(src_path))
 
         was_optimized = True
-        if force_delete:
+        # force_delete removes the source only when the kept result took
+        # its place under a different name (a conversion): an in-place
+        # optimization writes over the source itself, and deleting that
+        # would lose the only copy of the image.
+        if force_delete and wrote_elsewhere:
             try:
                 os.remove(src_path)
             except OSError as osex:

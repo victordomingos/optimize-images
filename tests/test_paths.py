@@ -15,6 +15,7 @@ import time
 import zipfile
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
 from helpers import run_cli
@@ -685,6 +686,20 @@ def test_force_delete_still_works_in_place(tmp_path):
     assert _names_under(d) == {"photo.webp"}
 
 
+def test_force_delete_alone_keeps_in_place_results(tmp_path):
+    # -fd without conversion must not eat the results: in-place
+    # optimization replaces the source itself, so there is nothing to
+    # delete (the old behaviour removed every optimized file).
+    d = tmp_path / "d"
+    d.mkdir()
+    _photo().save(d / "photo.png", compress_level=1)
+    orig_size = (d / "photo.png").stat().st_size
+    proc = run_cli(str(d), "-fd")
+    assert proc.returncode == 0, proc.stderr
+    assert (d / "photo.png").exists()
+    assert (d / "photo.png").stat().st_size < orig_size
+
+
 # --------------------------------------------------------------------------
 # --full-set: the complete set in the output directory (or in --zip)
 # --------------------------------------------------------------------------
@@ -889,6 +904,40 @@ def test_api_memory_zip_full_set_written_path(tmp_path):
     assert not by_name["deep.png"].was_optimized
     with zipfile.ZipFile(zpath) as zf:
         assert sorted(zf.namelist()) == ["a.webp", "deep.png"]
+
+
+def test_api_force_del_rejected_with_zip_and_output_dir(tmp_path):
+    # Mirror of the CLI's -fd guard: force_del deletes the original in
+    # place, so combining it with an output folder or an archive — whose
+    # whole point is keeping the originals untouched — is rejected.
+    from optimize_images.api import (PublicBatchOptions, optimize_as_batch,
+                                     optimize_as_batch_stream)
+    d = tmp_path / "d"
+    d.mkdir()
+    _photo(seed=1).save(d / "a.png", compress_level=1)
+    zpath = tmp_path / "bundle.zip"
+    for opts in (
+        PublicBatchOptions(src_path=str(d), force_del=True,
+                           zip_path=str(zpath)),
+        PublicBatchOptions(src_path=str(d), force_del=True,
+                           output_dir=str(tmp_path / "out")),
+        PublicBatchOptions(src_path=str(d), force_del=True,
+                           zip_path=str(zpath),
+                           output_dir=str(tmp_path / "out")),
+    ):
+        with pytest.raises(ValueError, match="force_del"):
+            optimize_as_batch(opts)
+        with pytest.raises(ValueError, match="force_del"):
+            list(optimize_as_batch_stream(opts))
+    # Nothing was processed: the source survived and no archive was made.
+    assert (d / "a.png").exists()
+    assert not zpath.exists()
+    # In-place conversion still honours force_del (move semantics): the
+    # source is replaced by the converted file next to it.
+    optimize_as_batch(PublicBatchOptions(src_path=str(d), force_del=True,
+                                         convert_to='webp', convert_all=True))
+    assert (d / "a.webp").exists()
+    assert not (d / "a.png").exists()
 
 
 # --- 2.3.0: --since, --overwrite, exit codes and BOM/tabs in --from-list ---

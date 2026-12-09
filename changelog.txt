@@ -47,9 +47,16 @@ v.2.3.0 - (unreleased)
    the stem, and are included in --zip. Without -od, --full-set works with
    --zip: the complete set goes into the archive.
  * Behaviour change: -fd/--force-delete (existing since v1.2) is rejected
-   when combined with -od/--output-dir or --zip: it deletes the original
-   file in place, and those modes exist precisely to keep the originals
-   untouched. In-place runs are unaffected.
+   when combined with -od/--output-dir or --zip: those modes exist
+   precisely to keep the originals untouched, and one typo could lose
+   captures. The API rejects force_del=True with output_dir/zip_path the
+   same way (ValueError); force_del keeps its move semantics for in-place
+   batch runs and optimize_single_image().
+ * Fix: -fd alone no longer deletes the files it optimized. Since v1.2 it
+   also removed the source after a plain in-place optimization (the
+   result was written over the source and then deleted); it now only
+   removes the source when a conversion produces a differently-named
+   file.
  * New: --since DATE filters the batch by last-modified time: only files
    newer than the given instant are processed (ISO 8601: YYYY-MM-DD or
    YYYY-MM-DDTHH:MM[:SS], local time). Useful for screenshot folders: only
