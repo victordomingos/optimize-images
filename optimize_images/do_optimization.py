@@ -102,7 +102,9 @@ def do_optimization(task: Task) -> TaskResult:
     (not smaller, animated, unreadable) are reported as written too, so the
     complete set is available: copied into the output tree when
     ``task.output_path`` is set (-od), or reported as the original itself
-    when the run works in place (--full-set with --zip).
+    when the run works in place. Memory-zip runs (--zip without -od) keep
+    ``written_path`` as ``None`` for optimized results: their encoded bytes
+    travel in the result, not on disk.
 
     :param task: A Task object with all the parameters for the processing.
     :return: A TaskResult object containing information for single file report.
@@ -111,12 +113,26 @@ def do_optimization(task: Task) -> TaskResult:
     if task.full_set and not result.written_path:
         if task.output_path:
             result = _full_set(task, result)
-        else:
+        elif not (task.memory_zip and result.was_optimized):
             # In place: the original file is the result; report it as
-            # written so --zip can collect the complete set.
+            # written so --zip can collect the complete set. Memory-zip
+            # runs leave an optimized result's written_path as None: the
+            # optimized bytes live in the archive, not at that path.
             result = result._replace(written_path=task.src_path)
     if task.zip_name and result.zip_name is None:
         result = result._replace(zip_name=task.zip_name)
+    if task.memory_zip and task.zip_name and not result.was_optimized \
+            and result.zip_name:
+        # The result kept the original bytes (skipped, rejected, or left
+        # untouched by -ls): the archive entry name must carry the source's
+        # extension, not the predicted conversion target. This mirrors the
+        # -od copy made by _full_set; the case follows the naming rule.
+        src_ext = os.path.splitext(task.src_path)[1]
+        if not task.preserve_ext_case:
+            src_ext = src_ext.lower()
+        if src_ext:
+            result = result._replace(
+                zip_name=os.path.splitext(result.zip_name)[0] + src_ext)
     return result
 
 

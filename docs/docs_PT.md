@@ -593,6 +593,9 @@ Para forçar o apagamento dos ficheiros PNG originais ao converter, adicione o a
 optimize-images -cb -fd ./
 ```
 
+O `-fd` não pode ser combinado com `-od`/`--output-dir` nem com `--zip`: ele apaga o original no local, e esses
+modos existem justamente para manter os originais intocados — a combinação é recusada antes do processamento.
+
 Alguns modos de origem não podem ser codificados sem perdas no destino (amostras de 16/32 bits são gravadas como 8
 bits por todos os destinos; CMYK só é suportado pelo JPEG). Use `-ls` (ou `--lossless-strict`) para saltar a
 conversão desses ficheiros — são deixados exatamente como estão e contados no resumo final:
@@ -797,7 +800,9 @@ sua organização; sem `-od` vão diretamente para o arquivo — os resultados c
 escritos no arquivo à medida que cada ficheiro termina, pelo que não são criados intermediários por ficheiro e a
 memória fica limitada ao número de trabalhadores (`-j`). Os nomes das entradas seguem as opções de nomenclatura e,
 quando `-od`
-é dado, espelham a sua organização (relativos ao diretório de saída). `--flat`, `-sn`, `-kn`, `--prefix` e
+é dado, espelham a sua organização (relativos ao diretório de saída). A extensão de cada entrada segue os bytes que
+entrou de facto: um original mantido tal como está (por exemplo, por `-ls`) mantém a extensão de origem. `--flat`,
+`-sn`, `-kn`, `--prefix` e
 `--suffix` também funcionam com `--zip` sozinho, dando nome às entradas com as mesmas regras (incluindo a
 desambiguação de colisões). O arquivo é escrito de forma atómica e é ignorado, com um aviso, quando nada foi
 gravado. Um arquivo existente nunca é sobrescrito: se o ficheiro de destino já existir, a execução é recusada
@@ -984,7 +989,10 @@ calculada — quando apenas `ssim_min` foi dado e o ficheiro foi rejeitado pela 
 scikit-image está em falta e `show_ssim` foi pedido, ou quando a pontuação não foi solicitada), `error` (None,
 `"out_of_memory"` quando faltou memória, ou `"image_too_large"` quando a imagem excede o limite de pixels do Pillow),
 e os indicadores `was_optimized`, `was_downsized`, `had_exif`, `has_exif`, `lossless_strict` (True quando
-`-ls`/`lossless_strict` deixou o ficheiro intocado). A função `optimize_as_batch` devolve um
+`-ls`/`lossless_strict` deixou o ficheiro intocado), além de `written_path` (para onde o resultado foi escrito; None
+quando nada foi escrito — no modo arquivo-em-memória os bytes de um resultado otimizado vivem no arquivo, não no
+disco) e `zip_name` (o nome da entrada no arquivo; None quando a execução não tem arquivo ou quando o `-od` decide
+a organização). A função `optimize_as_batch` devolve um
 `PublicBatchResult` com a lista de ficheiros, além das contagens agregadas, do tamanho total, dos bytes poupados e do
 tempo decorrido.
 

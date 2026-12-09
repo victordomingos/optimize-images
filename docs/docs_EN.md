@@ -573,6 +573,9 @@ optimize-images -cb -fd ./
 optimize-images --convert-big --force-delete
 ```
 
+`-fd` cannot be combined with `-od`/`--output-dir` or `--zip`: it deletes the original in place, and those modes exist
+precisely to keep the originals untouched — the combination is rejected before processing.
+
 Some source modes cannot be encoded losslessly in the target (16-bit/32-bit samples are stored as 8-bit by every
 target; CMYK is only carried by JPEG). Use `-ls` (or `--lossless-strict`) to skip the conversion for those files —
 they are left exactly as they are and counted in the final summary:
@@ -770,7 +773,9 @@ The originals are never touched: with `-od` the results go to the output directo
 layout; without `-od` they go straight into the archive — the encoded results are collected in memory and written
 into it as each file finishes, so no per-file intermediates are created and memory stays bounded by the worker
 count (`-j`). Entry names follow the naming options and mirror the `-od` layout when one is given
-(relative to the output directory). `--flat`, `-sn`, `-kn`, `--prefix` and `--suffix` also work with `--zip`
+(relative to the output directory). Each entry's extension follows the bytes that actually went in: an original kept
+as-is (e.g., by `-ls`) keeps its source extension. `--flat`, `-sn`, `-kn`, `--prefix` and `--suffix` also work with
+`--zip`
 alone, naming the entries with the same rules (including collision disambiguation). The archive is written
 atomically and is skipped, with a warning, when nothing was written. An existing archive is never overwritten:
 if the target file already exists, the run is rejected before processing — choose a different filename, remove
@@ -954,7 +959,9 @@ the size check, when scikit-image is missing and `show_ssim` was requested,
 or when the score was not otherwise requested), `error` (None, `"out_of_memory"` when
 a MemoryError was caught, or `"image_too_large"` when the image exceeds Pillow's pixel limit), and the flags
 `was_optimized`, `was_downsized`, `had_exif`, `has_exif`, `lossless_strict` (True when `-ls`/`lossless_strict` left
-the file untouched). `optimize_as_batch`
+the file untouched), plus `written_path` (where the result was written; None when nothing was written — in memory-zip
+mode an optimized result's bytes live in the archive, not on disk) and `zip_name` (the archive entry name; None when
+the run has no archive or `-od` decided the layout). `optimize_as_batch`
 returns a `PublicBatchResult` with the file list plus aggregate counts, total size, bytes saved and elapsed seconds.
 
 When `PublicBatchOptions.zip_path` is set, `optimize_as_batch` writes the stored (uncompressed) ZIP archive itself.

@@ -34,7 +34,9 @@ v.2.3.0 - (unreleased)
    straight into the archive (the encoded results are collected in memory
    and written as each file finishes — no per-file intermediates, memory
    bounded by the worker count). Entry names follow the naming options
-   (--flat, -sn, -kn, --prefix, --suffix). Skipped with a warning when
+   (--flat, -sn, -kn, --prefix, --suffix); each entry's extension
+   follows the bytes that actually went in, so an original kept as-is
+   (e.g. by -ls) keeps its source extension. Skipped with a warning when
    nothing was written. An existing archive is never overwritten: the run
    is rejected before processing if the target file exists.
  * New: --full-set (requires -od or --zip) collects the complete set:
@@ -44,6 +46,10 @@ v.2.3.0 - (unreleased)
    (extension case follows the name), with the naming options applied to
    the stem, and are included in --zip. Without -od, --full-set works with
    --zip: the complete set goes into the archive.
+ * Behaviour change: -fd/--force-delete (existing since v1.2) is rejected
+   when combined with -od/--output-dir or --zip: it deletes the original
+   file in place, and those modes exist precisely to keep the originals
+   untouched. In-place runs are unaffected.
  * New: --since DATE filters the batch by last-modified time: only files
    newer than the given instant are processed (ISO 8601: YYYY-MM-DD or
    YYYY-MM-DDTHH:MM[:SS], local time). Useful for screenshot folders: only
@@ -79,9 +85,11 @@ v.2.3.0 - (unreleased)
    reports it through the new PublicBatchResult.zip_path field (None when
    nothing was written, so the archive is skipped, like the CLI's --zip);
    previously the field was ignored by the API. The run is non-destructive,
-   like the CLI's --zip: without output_dir the results are staged in a
-   temporary directory (removed after the archive is built), so the
-   originals are never touched. optimize_as_batch_stream()
+   like the CLI's --zip: without output_dir the encoded results are
+   collected in memory and written straight into the archive (no per-file
+   intermediates), so the originals are never touched; an optimized
+   result's written_path is then None — its bytes live in the archive,
+   not on disk. optimize_as_batch_stream()
    stays streaming (per-result zip_name, archiving left to the caller).
  * New WebP option: -we/--webp-exact (WebP, conversion to WebP) preserves
    the exact RGB colours of fully transparent pixels when encoding WebP. By

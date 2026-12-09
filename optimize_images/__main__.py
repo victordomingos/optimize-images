@@ -306,6 +306,9 @@ def optimize_batch(src_path, watch_dir, recursive, quality, remove_transparency,
                 if zip_entries == 0:
                     print("\nNo files were written; the --zip archive was "
                           "skipped.", file=sys.stderr)
+                else:
+                    print(f"\nZIP archive written: {zip_path} "
+                          f"({zip_entries} file(s))")
             else:
                 build_zip(zip_path, written_paths, output_dir)
     finally:

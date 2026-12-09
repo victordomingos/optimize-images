@@ -202,14 +202,17 @@ def test_output_dir_conversion_uses_target_extension(tmp_path):
     assert _names_under(out) == {"x.webp"}
 
 
-def test_force_delete_moves_to_output_dir(tmp_path):
+def test_force_delete_rejected_with_output_dir(tmp_path):
+    # -fd deletes the original in place; with -od the result already lives
+    # elsewhere, so the combination would only lose captures: reject it.
     src = tmp_path / "src.png"
     _photo().save(src)
     out = tmp_path / "out"
     proc = run_cli(str(src), "-ca", "-fd", "-od", str(out))
-    assert proc.returncode == 0, proc.stderr
-    assert not src.exists()
-    assert _names_under(out) == {"src.jpg"}
+    assert proc.returncode == 2
+    assert "force-delete" in proc.stderr + proc.stdout
+    assert src.exists()
+    assert not out.exists()
 
 
 def test_flat_requires_output_dir(tmp_path):
@@ -657,18 +660,29 @@ def test_zip_alone_only_holds_beaten_files(tmp_path):
         assert zf.namelist() == ["photo.jpg"]
 
 
-def test_zip_alone_force_del_still_removes_sources(tmp_path):
-    # -fd is an explicit request to remove the original: it still removes
-    # it, even with --zip alone (the optimized bytes land in the archive).
+def test_force_delete_rejected_with_zip(tmp_path):
+    # Same guard as -od: -fd cannot be combined with --zip.
     d = tmp_path / "d"
     d.mkdir()
     _photo().save(d / "photo.png", compress_level=1)
     zpath = tmp_path / "bundle.zip"
     proc = run_cli(str(d), "-fd", "--zip", str(zpath))
+    assert proc.returncode == 2
+    assert "force-delete" in proc.stderr + proc.stdout
+    assert (d / "photo.png").exists()
+    assert not zpath.exists()
+
+
+def test_force_delete_still_works_in_place(tmp_path):
+    # The in-place combination is untouched: -fd removes the converted
+    # source and the result replaces it in place.
+    d = tmp_path / "d"
+    d.mkdir()
+    _photo().save(d / "photo.png", compress_level=1)
+    proc = run_cli(str(d), "-ca", "-cf", "webp", "-fd")
     assert proc.returncode == 0, proc.stderr
     assert not (d / "photo.png").exists()
-    with zipfile.ZipFile(zpath) as zf:
-        assert zf.namelist() == ["photo.png"]
+    assert _names_under(d) == {"photo.webp"}
 
 
 # --------------------------------------------------------------------------
@@ -812,6 +826,69 @@ def test_full_set_zip_holds_the_complete_set(tmp_path):
     assert proc.returncode == 0, proc.stderr
     assert set(zipfile.ZipFile(zpath).namelist()) == {"anim.png",
                                                        "flat.png"}
+
+
+def test_full_set_zip_entry_extension_follows_actual_bytes(tmp_path):
+    # A 16-bit PNG kept by -ls still holds PNG bytes: its archive entry
+    # must carry the source's extension, not the predicted conversion
+    # target (parity with the -od copy made by _full_set).
+    d = tmp_path / "d"
+    d.mkdir()
+    _save_16bit_png(d / "deep.png")
+    zpath = tmp_path / "bundle.zip"
+    proc = run_cli(str(d), "-ca", "-cf", "webp", "-ls", "--full-set",
+                   "--zip", str(zpath))
+    assert proc.returncode == 0, proc.stderr
+    with zipfile.ZipFile(zpath) as zf:
+        assert zf.namelist() == ["deep.png"]
+        assert zf.read("deep.png")[:4] == b"\x89PNG"
+    # A newly created name (-sn) lowercases the extension, exactly like
+    # the -od copy does.
+    zpath_sn = tmp_path / "bundle_sn.zip"
+    proc = run_cli(str(d), "-ca", "-cf", "webp", "-ls", "-sn", "--full-set",
+                   "--zip", str(zpath_sn))
+    assert proc.returncode == 0, proc.stderr
+    with zipfile.ZipFile(zpath_sn) as zf:
+        assert zf.namelist() == ["1.png"]
+
+
+def test_zip_alone_prints_archive_summary_line(tmp_path):
+    # The memory-zip mode reports the archive the same way the -od flow
+    # does: "ZIP archive written: <path> (N file(s))".
+    d = tmp_path / "d"
+    d.mkdir()
+    _photo(seed=1).save(d / "a.png", compress_level=1)
+    _photo(seed=2).save(d / "b.png", compress_level=1)
+    zpath = tmp_path / "bundle.zip"
+    proc = run_cli(str(d), "--zip", str(zpath))
+    assert proc.returncode == 0, proc.stderr
+    assert f"ZIP archive written: {zpath} (2 file(s))" in proc.stdout
+
+
+def test_api_memory_zip_full_set_written_path(tmp_path):
+    # In memory-zip mode an optimized result's bytes live in the archive,
+    # not on disk: written_path stays None even with full_set. A kept
+    # original is still reported through written_path, so the complete set
+    # reaches the archive with its real extension.
+    from optimize_images.api import PublicBatchOptions, optimize_as_batch
+    d = tmp_path / "d"
+    d.mkdir()
+    _photo(seed=1).save(d / "a.png", compress_level=1)
+    _save_16bit_png(d / "deep.png")
+    zpath = tmp_path / "bundle.zip"
+    result = optimize_as_batch(PublicBatchOptions(src_path=str(d),
+                                                  zip_path=str(zpath),
+                                                  convert_to='webp',
+                                                  convert_all=True,
+                                                  lossless_strict=True,
+                                                  full_set=True))
+    by_name = {os.path.basename(r.img): r for r in result.results}
+    assert by_name["a.png"].written_path is None
+    assert by_name["a.png"].was_optimized
+    assert by_name["deep.png"].written_path == str(d / "deep.png")
+    assert not by_name["deep.png"].was_optimized
+    with zipfile.ZipFile(zpath) as zf:
+        assert sorted(zf.namelist()) == ["a.webp", "deep.png"]
 
 
 # --- 2.3.0: --since, --overwrite, exit codes and BOM/tabs in --from-list ---

@@ -491,7 +491,9 @@ def get_args():
     conv_group.add_argument('-ls', '--lossless-strict', action='store_true',
                             help=_tagged('ALL', ls_help))
 
-    fd_help = "Delete the original PNG file after a successful conversion."
+    fd_help = "Delete the original PNG file after a successful in-place " \
+              "conversion. Cannot be combined with -od/--output-dir or --zip, " \
+              "which keep the originals untouched."
     conv_group.add_argument('-fd', "--force-delete", action='store_true',
                             help=_tagged('PNG', fd_help))
 
@@ -627,6 +629,14 @@ def get_args():
                      "-od/--output-dir or --zip")
     if args.full_set and not args.output_dir and not args.zip_path:
         parser.error("--full-set requires -od/--output-dir or --zip")
+    if args.force_delete and (args.output_dir or args.zip_path):
+        # -fd is an in-place cleanup (remove the source after a conversion
+        # replaced it). Combined with -od or --zip the result already lives
+        # outside the source tree, so deleting the originals would only lose
+        # captures: reject the combination instead.
+        parser.error("-fd/--force-delete deletes the original file in place; "
+                     "it cannot be combined with -od/--output-dir or --zip, "
+                     "which keep the originals untouched.")
     if args.zip_path and not args.watch_directory and \
             os.path.exists(args.zip_path) and not args.overwrite:
         parser.error(f"the zip archive already exists: {args.zip_path}. "
