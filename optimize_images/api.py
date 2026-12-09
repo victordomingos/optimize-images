@@ -6,14 +6,13 @@ logic of this package. Prefer using these functions over lower-level modules.
 """
 import datetime
 import os
-import shutil
 import sys
 import tempfile
 import threading
 import time
 import traceback
 from concurrent.futures import FIRST_COMPLETED, wait
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from itertools import islice
 from optimize_images.batch_core import build_tasks as _build_tasks
 from optimize_images.data_structures import TaskResult as _TaskResult, \
@@ -38,7 +37,7 @@ from optimize_images.inmemory import optimize_image_data as _optimize_image_data
 from optimize_images.metadata import ImageMetadata, inspect_image
 from optimize_images.platforms import (adjust_for_platform, create_executor,
                                       effective_worker_count, sigint_deferred)
-from optimize_images.zip_bundle import write_zip
+from optimize_images.zip_bundle import MemoryZipArchive, write_zip
 from timeit import default_timer as timer
 from typing import Iterator, List, Callable, Optional
 from typing import Tuple
@@ -259,30 +258,59 @@ def optimize_as_batch_stream(options: PublicBatchOptions) -> Iterator[PublicTask
     # List the whole folder first, so files written by the optimization itself
     # (e.g. conversions) are never picked up as new tasks.
     tasks = iter(list(_build_tasks(internal)))
-    with create_executor(our_pool_executor, workers) as executor:
-        # Keep at most `workers` files in the pool and yield each result as
-        # soon as it finishes (completion order), so the report streams
-        # continuously instead of stalling on a slow image that happens to be
-        # early in the list. Submitting every file at once would let a process
-        # pool move some of them to its internal call queue, where
-        # cancel_futures can no longer drop them.
-        try:
-            with sigint_deferred():
-                pending = {executor.submit(do_optimization, task)
-                           for task in islice(tasks, workers)}
-            while pending:
-                done, pending = wait(pending, return_when=FIRST_COMPLETED)
-                for future in done:
-                    # Refill before yielding, so the pool keeps working while
-                    # the caller handles this result.
-                    for task in islice(tasks, 1):
-                        pending.add(executor.submit(do_optimization, task))
-                    yield _to_public_result(future.result())
-        except BaseException:
-            # Ctrl-C, an error, or a caller that stops iterating (GeneratorExit):
-            # drop the files not started yet; files in progress are finished.
-            executor.shutdown(wait=True, cancel_futures=True)
-            raise
+    # --zip without -od: the archive acts as the output folder. The encoded
+    # bytes go straight into it as each result finishes (memory-zip mode),
+    # so no per-file intermediate is written and memory stays bounded by the
+    # worker count. The archive is moved into place when the run completes;
+    # an interrupted run discards it.
+    archive = (MemoryZipArchive(options.zip_path)
+               if options.zip_path and not options.output_dir else None)
+    completed = False
+    try:
+        with create_executor(our_pool_executor, workers) as executor:
+            # Keep at most `workers` files in the pool and yield each result as
+            # soon as it finishes (completion order), so the report streams
+            # continuously instead of stalling on a slow image that happens to be
+            # early in the list. Submitting every file at once would let a process
+            # pool move some of them to its internal call queue, where
+            # cancel_futures can no longer drop them.
+            try:
+                with sigint_deferred():
+                    pending = {executor.submit(do_optimization, task)
+                               for task in islice(tasks, workers)}
+                while pending:
+                    done, pending = wait(pending, return_when=FIRST_COMPLETED)
+                    for future in done:
+                        # Refill before yielding, so the pool keeps working while
+                        # the caller handles this result.
+                        for task in islice(tasks, 1):
+                            pending.add(executor.submit(do_optimization, task))
+                        result = future.result()
+                        if archive is not None:
+                            _add_to_archive(archive, result)
+                        yield _to_public_result(result)
+            except BaseException:
+                # Ctrl-C, an error, or a caller that stops iterating (GeneratorExit):
+                # drop the files not started yet; files in progress are finished.
+                executor.shutdown(wait=True, cancel_futures=True)
+                raise
+        completed = True
+    finally:
+        if archive is not None:
+            archive.finalize(commit=completed)
+
+
+def _add_to_archive(archive: MemoryZipArchive, result: _TaskResult) -> None:
+    """Feed one internal result to the memory-zip archive.
+
+    Encoded bytes win over a written path: with --full-set an optimized
+    result also carries its source path (written_path), but the archive must
+    hold the optimized bytes, never the untouched original.
+    """
+    if result.encoded_bytes is not None:
+        archive.add_bytes(result.zip_name, result.encoded_bytes)
+    elif result.written_path is not None:
+        archive.add_file(result.written_path, result.zip_name)
 
 
 def _collect_zip_entries(options: PublicBatchOptions,
@@ -324,38 +352,41 @@ def optimize_as_batch(options: PublicBatchOptions) -> PublicBatchResult:
     total_bytes_saved = 0
     results: List[PublicTaskResult] = []
 
-    # --zip without -od (CLI parity): the archive acts as the output folder,
-    # but the originals must never be touched. Stage the results in a
-    # temporary output directory (removed once the archive is built) instead
-    # of optimizing them in place, exactly like the CLI's --zip.
-    staging_dir = None
-    run_options = options
-    if options.zip_path and not options.output_dir:
-        staging_dir = tempfile.mkdtemp(prefix='optimize-images-zip-')
-        run_options = replace(options, output_dir=staging_dir)
+    # --zip without -od (memory-zip mode): the archive acts as the output
+    # folder, but the originals must never be touched. The batch stream writes
+    # the archive incrementally from the encoded bytes (no per-file
+    # intermediate); here we only count the entries so the result can report
+    # the archive path, exactly like the CLI's --zip.
+    memory_zip = options.zip_path is not None and options.output_dir is None
+    zip_entries = 0
 
-    try:
-        for r in optimize_as_batch_stream(run_options):
-            results.append(r)
-            found_files += 1
-            total_src_size += r.orig_size
-            if r.was_optimized:
-                optimized_files += 1
-                total_bytes_saved += r.orig_size - r.final_size
-            else:
-                skipped_files += 1
+    for r in optimize_as_batch_stream(options):
+        results.append(r)
+        found_files += 1
+        total_src_size += r.orig_size
+        if r.was_optimized:
+            optimized_files += 1
+            total_bytes_saved += r.orig_size - r.final_size
+        else:
+            skipped_files += 1
+        if memory_zip and (r.was_optimized or r.written_path is not None):
+            # Mirrors MemoryZipArchive's entry rule (see _add_to_archive):
+            # an optimized result is archived as bytes, a --full-set copy
+            # as the original file.
+            zip_entries += 1
 
-        # The archive is built once every result is in: the entry names depend
-        # on the full discovery (sequential names, collision disambiguation).
-        archive_written = None
-        if options.zip_path:
-            entries = _collect_zip_entries(run_options, results)
+    archive_written = None
+    if options.zip_path:
+        if memory_zip:
+            archive_written = options.zip_path if zip_entries else None
+        else:
+            # The archive is built once every result is in: the entry names
+            # depend on the full discovery (sequential names, collision
+            # disambiguation).
+            entries = _collect_zip_entries(options, results)
             write_zip(options.zip_path, entries, quiet=True)
             if entries:
                 archive_written = options.zip_path
-    finally:
-        if staging_dir is not None:
-            shutil.rmtree(staging_dir, ignore_errors=True)
 
     elapsed = timer() - start
     return PublicBatchResult(

@@ -49,15 +49,23 @@ def optimize_png(task: Task) -> TaskResult:
                                                 compare_sizes=compare_sizes,
                                                 output_path=task.output_path,
                                                 ssim=opt.ssim,
-                                                ssim_min=task.ssim_min)
-    written = (task.output_path or task.src_path) if was_optimized else None
+                                                ssim_min=task.ssim_min,
+                                                memory_zip=task.memory_zip)
+    # Memory-zip runs (--zip without -od) write nothing per file: the
+    # encoded bytes travel in the result, straight into the archive.
+    if task.memory_zip:
+        written = None
+        encoded = opt.buffer.getvalue() if was_optimized else None
+    else:
+        written = (task.output_path or task.src_path) if was_optimized else None
+        encoded = None
 
     return TaskResult(task.src_path, opt.orig_format, opt.result_format,
                       opt.orig_mode, opt.result_mode, opt.orig_colors,
                       opt.final_colors, orig_size, final_size, was_optimized,
                       opt.was_downsized, opt.had_exif, opt.has_exif,
                       task.output_config, opt.ssim,
-                      written_path=written)
+                      written_path=written, encoded_bytes=encoded)
 
 
 def transform_png(img: Image.Image, task: Task,

@@ -409,28 +409,34 @@ def save_compressed(src_path: str,
                     force_delete: bool = False,
                     output_path: str = '',
                     ssim: Optional[float] = None,
-                    ssim_min: Optional[float] = None) -> Tuple[bool, int]:
+                    ssim_min: Optional[float] = None,
+                    memory_zip: bool = False) -> Tuple[bool, int]:
     """ Check if there were any savings and save or discard temporary file.
 
         If the user used the option to ignore the file comparison, go ahead
         and replace the original file anyway. A minimum SSIM threshold, when
         given, acts as an independent quality gate on top of the size rule.
+
+        With *memory_zip* (a --zip run without -od) nothing is written: the
+        keep/reject decision is made as usual, but the encoded bytes stay in
+        the buffer for the caller to carry straight into the archive, so no
+        per-file intermediate is created.
     """
     final_size = tmp_buffer.getbuffer().nbytes
     orig_size: int = os.path.getsize(src_path)
 
-    target_path = output_path if output_path else src_path
-    if output_path:
-        # -od/--output-dir: the destination tree may not exist yet.
-        parent = os.path.dirname(target_path)
-        if parent:
-            os.makedirs(parent, exist_ok=True)
-
     if is_worth_keeping(final_size, orig_size, compare_sizes,
                         ssim=ssim, ssim_min=ssim_min):
-        tmp_buffer.seek(0)
-        with open(target_path, 'wb') as file:
-            file.write(tmp_buffer.getbuffer())
+        if not memory_zip:
+            target_path = output_path if output_path else src_path
+            if output_path:
+                # -od/--output-dir: the destination tree may not exist yet.
+                parent = os.path.dirname(target_path)
+                if parent:
+                    os.makedirs(parent, exist_ok=True)
+            tmp_buffer.seek(0)
+            with open(target_path, 'wb') as file:
+                file.write(tmp_buffer.getbuffer())
 
         was_optimized = True
         if force_delete:

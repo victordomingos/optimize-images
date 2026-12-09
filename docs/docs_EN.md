@@ -767,8 +767,9 @@ optimize-images ./inbox -od ./done --zip bundle.zip
 ```
 
 The originals are never touched: with `-od` the results go to the output directory and the archive mirrors its
-layout; without `-od` they go straight into the archive (they are staged in a temporary output folder, removed
-after the archive is built). Entry names follow the naming options and mirror the `-od` layout when one is given
+layout; without `-od` they go straight into the archive — the encoded results are collected in memory and written
+into it as each file finishes, so no per-file intermediates are created and memory stays bounded by the worker
+count (`-j`). Entry names follow the naming options and mirror the `-od` layout when one is given
 (relative to the output directory). `--flat`, `-sn`, `-kn`, `--prefix` and `--suffix` also work with `--zip`
 alone, naming the entries with the same rules (including collision disambiguation). The archive is written
 atomically and is skipped, with a warning, when nothing was written. An existing archive is never overwritten:
@@ -957,12 +958,14 @@ the file untouched). `optimize_as_batch`
 returns a `PublicBatchResult` with the file list plus aggregate counts, total size, bytes saved and elapsed seconds.
 
 When `PublicBatchOptions.zip_path` is set, `optimize_as_batch` writes the stored (uncompressed) ZIP archive itself.
-The run is non-destructive, exactly like the CLI's `--zip`: without an `output_dir` the results are staged in a
-temporary directory (removed after the archive is built), so the originals are never touched and the entry names
-follow the naming options; with one, the archive mirrors that layout. The archive path appears in
-`PublicBatchResult.zip_path` (None when nothing was written, so the archive is skipped, just like the CLI's
-`--zip`). `optimize_as_batch_stream` stays streaming: it processes the files in place (use `output_dir` to choose
-where they land), hands out the per-result `zip_name` and leaves archiving to the caller.
+The run is non-destructive, exactly like the CLI's `--zip`: without an `output_dir` the encoded results go straight
+into the archive — collected in memory and written as each file finishes, with no per-file intermediates and memory
+bounded by the worker count — so the originals are never touched and the entry names follow the naming options; with
+one, the archive mirrors that layout. The archive path appears in `PublicBatchResult.zip_path` (None when nothing
+was written, so the archive is skipped, just like the CLI's `--zip`). `optimize_as_batch_stream` stays streaming: it
+processes the files in place (use `output_dir` to choose where they land), hands out the per-result `zip_name` and
+leaves archiving to the caller — except in memory-zip mode (`zip_path` set, no `output_dir`), where the stream
+writes the archive incrementally itself.
 
 ### Notes
 

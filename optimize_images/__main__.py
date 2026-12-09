@@ -33,10 +33,8 @@ API in optimize_images.api (optimize_single_image / optimize_as_batch).
 © 2026 Victor Domingos & contributers (MIT License)
 """
 import os
-import shutil
 import signal
 import sys
-import tempfile
 import threading
 # Use only public API types
 from optimize_images.api import (
@@ -137,13 +135,10 @@ def optimize_batch(src_path, watch_dir, recursive, quality, remove_transparency,
     not_found = missing_paths  # --from-list entries that do not exist
 
     # --zip without -od: the archive acts as the output folder, but the
-    # originals must never be touched. Stage the results in a temporary
-    # output directory (removed once the archive is built) instead of
-    # optimizing them in place. Watch mode ignores --zip, as before.
-    staging_dir = None
-    if zip_path is not None and output_dir is None and not watch_dir:
-        staging_dir = tempfile.mkdtemp(prefix='optimize-images-zip-')
-        output_dir = staging_dir
+    # originals must never be touched. The batch stream writes the archive
+    # incrementally from the encoded bytes (memory-zip mode), so no
+    # per-file intermediate is created. Watch mode ignores --zip, as before.
+    memory_zip = zip_path is not None and output_dir is None and not watch_dir
 
     # Build PublicBatchOptions for the public API
     options = PublicBatchOptions(
@@ -244,7 +239,8 @@ def optimize_batch(src_path, watch_dir, recursive, quality, remove_transparency,
     if not output_config.quiet_mode and not output_config.show_only_summary:
         icons = IconGenerator()
 
-    written_paths = []  # for --zip (F9): paths actually written by this run
+    written_paths = []  # for --zip with -od: paths written by this run
+    zip_entries = 0  # for --zip without -od: entries the stream archived
 
     # Print introductory header (only for non-quiet, non-summary, non-progress modes)
     if not output_config.quiet_mode and not output_config.show_only_summary and not output_config.show_overall_progress:
@@ -274,6 +270,12 @@ def optimize_batch(src_path, watch_dir, recursive, quality, remove_transparency,
                 lossless_kept += 1
             if result.written_path:
                 written_paths.append(result.written_path)
+            if memory_zip and (result.was_optimized
+                               or result.written_path is not None):
+                # Mirrors the stream's archive rule (MemoryZipArchive):
+                # optimized results go in as bytes, --full-set copies of
+                # untouched originals as files.
+                zip_entries += 1
 
             if not (output_config.quiet_mode or output_config.show_only_summary):
                 if output_config.show_overall_progress:
@@ -298,13 +300,16 @@ def optimize_batch(src_path, watch_dir, recursive, quality, remove_transparency,
             raise OIKeyboardInterrupt(msg)
 
         if zip_path is not None:
-            build_zip(zip_path, written_paths, output_dir)
+            if memory_zip:
+                # The stream wrote the archive (tmp file + atomic replace)
+                # and discarded a partial one on interruption.
+                if zip_entries == 0:
+                    print("\nNo files were written; the --zip archive was "
+                          "skipped.", file=sys.stderr)
+            else:
+                build_zip(zip_path, written_paths, output_dir)
     finally:
-        # The staging directory (when --zip is used without -od) holds the
-        # results until the archive is built; then it is removed. On an
-        # interrupted run the staged results are discarded, like the archive.
-        if staging_dir is not None:
-            shutil.rmtree(staging_dir, ignore_errors=True)
+        pass
 
     if found_files:
         time_passed = timer() - appstart

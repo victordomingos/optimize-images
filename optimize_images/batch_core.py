@@ -58,6 +58,11 @@ def build_tasks(options: BatchOptions) -> Iterable[Task]:
                                            options.keep_numbers,
                                            options.prefix, options.suffix)
 
+    # --zip without -od: results are collected straight into the archive in
+    # memory (the batch stream writes them), so the optimizers carry the
+    # encoded bytes in the result instead of writing per-file intermediates.
+    memory_zip = bool(options.zip_path) and not options.output_dir
+
     def _task(img_path: str, output_path, zip_name) -> Task:
         return Task(img_path, options.quality, options.remove_transparency,
                     options.reduce_colors, options.max_colors, options.max_w,
@@ -74,7 +79,8 @@ def build_tasks(options: BatchOptions) -> Iterable[Task]:
                     full_set=options.full_set,
                     zip_name=zip_name,
                     preserve_ext_case=preserve_ext_case,
-                    lossless_strict=options.lossless_strict)
+                    lossless_strict=options.lossless_strict,
+                    memory_zip=memory_zip)
 
     return [_task(p, op, zn)
             for (root, p), op, zn in zip(items, output_paths, zip_names)]

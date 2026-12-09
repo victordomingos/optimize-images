@@ -8,6 +8,7 @@ rewritten with jobs=1 on Linux). Both pool types run on every OS.
 """
 import os
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from zipfile import ZIP_STORED, ZipFile
 
 import pytest
 from PIL import Image
@@ -43,3 +44,43 @@ def test_closing_the_stream_early_cancels_queued_files(tmp_path, monkeypatch,
     for path in before:
         with Image.open(path) as img:   # nothing truncated or half-written
             img.load()
+
+
+@pytest.mark.parametrize('pool', [ThreadPoolExecutor, ProcessPoolExecutor],
+                         ids=['threads', 'processes'])
+def test_closing_a_memory_zip_stream_early_writes_no_archive(tmp_path,
+                                                             monkeypatch, pool):
+    """--zip without -od collects the results in memory (memory-zip mode).
+
+    Closing the stream mid-run discards the partial archive: the tmp file
+    never moves into place and the sources stay untouched, exactly like an
+    interrupted CLI run.
+    """
+    monkeypatch.setattr(api, 'adjust_for_platform', lambda: (80, pool, 1))
+    before = _noise_jpegs(tmp_path / 'images', count=6)
+    zpath = tmp_path / 'bundle.zip'
+    stream = optimize_as_batch_stream(
+        PublicBatchOptions(src_path=str(tmp_path / 'images'), jobs=1,
+                          zip_path=str(zpath)))
+    next(stream)
+    stream.close()
+    assert not zpath.exists()
+    assert not (tmp_path / 'bundle.zip.tmp').exists()
+    assert {p: p.read_bytes() for p in before} == before
+
+
+def test_fully_read_memory_zip_stream_writes_the_archive(tmp_path):
+    """The same run read to completion writes the archive (stored, atomic)."""
+    before = _noise_jpegs(tmp_path / 'images', count=6)
+    zpath = tmp_path / 'bundle.zip'
+    for result in optimize_as_batch_stream(
+            PublicBatchOptions(src_path=str(tmp_path / 'images'), jobs=2,
+                              zip_path=str(zpath))):
+        assert result.was_optimized  # noise JPEGs are always beaten
+    with ZipFile(zpath) as zf:
+        names = set(zf.namelist())
+        for info in zf.infolist():
+            assert info.compress_type == ZIP_STORED
+    assert names == {p.name for p in before}
+    assert not (tmp_path / 'bundle.zip.tmp').exists()
+    assert {p: p.read_bytes() for p in before} == before

@@ -531,7 +531,9 @@ def test_zip_flat_collapses_entry_names(tmp_path):
     proc = run_cli(str(d1), str(d2), "--zip", str(zpath), "--flat", "-nc")
     assert proc.returncode == 0, proc.stderr
     with zipfile.ZipFile(zpath) as zf:
-        assert zf.namelist() == ["a.png", "b.png"]
+        # Entry order follows completion order in memory-zip runs; the
+        # names are what matter here.
+        assert sorted(zf.namelist()) == ["a.png", "b.png"]
 
 
 def test_zip_sequential_and_prefix_entry_names(tmp_path):
@@ -545,8 +547,9 @@ def test_zip_sequential_and_prefix_entry_names(tmp_path):
     assert proc.returncode == 0, proc.stderr
     with zipfile.ZipFile(zpath) as zf:
         # Sequential names are resolved in discovery order, like -od.
-        # --flat was not given, so the source layout is mirrored.
-        assert zf.namelist() == ["p_1.png", "sub/p_2.png"]
+        # --flat was not given, so the source layout is mirrored. Entry
+        # order follows completion order (see test_zip_flat_collapses…).
+        assert sorted(zf.namelist()) == ["p_1.png", "sub/p_2.png"]
 
 
 def test_zip_collision_entries_disambiguated(tmp_path):
@@ -562,7 +565,8 @@ def test_zip_collision_entries_disambiguated(tmp_path):
     proc = run_cli(str(d1), str(d2), "--zip", str(zpath), "-nc")
     assert proc.returncode == 0, proc.stderr
     with zipfile.ZipFile(zpath) as zf:
-        assert zf.namelist() == ["shot.png", "shot_2.png"]
+        # Entry order follows completion order in memory-zip runs.
+        assert sorted(zf.namelist()) == ["shot.png", "shot_2.png"]
         # Sources in CLI order: d1 keeps "shot.png", d2 gets "shot_2.png".
         assert _pixel_from_bytes(zf.read("shot.png")) == (255, 0, 0)
         assert _pixel_from_bytes(zf.read("shot_2.png")) == (0, 255, 0)
@@ -608,8 +612,8 @@ def test_zip_entry_extension_case(tmp_path):
 
 
 # --------------------------------------------------------------------------
-# --zip alone is non-destructive: the results are staged in a temporary
-# output folder (removed after the archive is built), so the originals are
+# --zip alone is non-destructive: the results go straight into the archive
+# (encoded in memory, no per-file intermediates), so the originals are
 # never touched — exactly like -od.
 # --------------------------------------------------------------------------
 
@@ -627,9 +631,10 @@ def test_zip_alone_leaves_sources_untouched(tmp_path):
     proc = run_cli(str(d), "-nc", "--zip", str(zpath))
     assert proc.returncode == 0, proc.stderr
     assert {p: p.read_bytes() for p in before} == before
-    # The archive mirrors the source layout (same rules as -od).
+    # The archive mirrors the source layout (same rules as -od). Entry
+    # order follows completion order in memory-zip runs.
     with zipfile.ZipFile(zpath) as zf:
-        assert zf.namelist() == ["flat.png", "sub/photo.png"]
+        assert sorted(zf.namelist()) == ["flat.png", "sub/photo.png"]
 
 
 def test_zip_alone_only_holds_beaten_files(tmp_path):
@@ -997,8 +1002,8 @@ def test_api_zip_path_writes_archive(tmp_path):
     assert zpath.exists()
     with zipfile.ZipFile(zpath) as zf:
         names = zf.namelist()
-        # Entry names come from the resolved naming (result.zip_name).
-        assert names == ["a.png", "b.png"]
+        # Entry order follows completion order in memory-zip runs.
+        assert sorted(names) == ["a.png", "b.png"]
         for info in zf.infolist():
             assert info.compress_type == zipfile.ZIP_STORED
 

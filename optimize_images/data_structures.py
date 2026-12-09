@@ -54,6 +54,10 @@ class Task(NamedTuple):
     # 2.3.0: -ls/--lossless-strict: leave the file untouched when the
     # source mode cannot be encoded losslessly in the conversion target.
     lossless_strict: bool = False
+    # 2.3.0: True when the run collects results straight into the --zip
+    # archive (zip requested, no -od). The optimizers hand the encoded
+    # bytes back in the result instead of writing per-file intermediates.
+    memory_zip: bool = False
 
 
 class TaskResult(NamedTuple):
@@ -80,6 +84,11 @@ class TaskResult(NamedTuple):
     zip_name: Optional[str] = None
     # 2.3.0: True when -ls/--lossless-strict left the file untouched
     lossless_strict: bool = False
+    # 2.3.0: encoded result bytes, carried only in memory-zip runs
+    # (--zip without -od): the batch stream feeds them straight into the
+    # archive, so no per-file intermediate is written and the bytes never
+    # reach a PublicTaskResult.
+    encoded_bytes: Optional[bytes] = None
 
 
 class OptimizedImage(NamedTuple):

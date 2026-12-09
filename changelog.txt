@@ -31,8 +31,9 @@ v.2.3.0 - (unreleased)
    single stored (uncompressed) ZIP archive, written atomically. The
    originals are never touched: with -od the results go to the output
    directory and the archive mirrors its layout; without -od they go
-   straight into the archive (staged in a temporary output folder, removed
-   after the archive is built). Entry names follow the naming options
+   straight into the archive (the encoded results are collected in memory
+   and written as each file finishes — no per-file intermediates, memory
+   bounded by the worker count). Entry names follow the naming options
    (--flat, -sn, -kn, --prefix, --suffix). Skipped with a warning when
    nothing was written. An existing archive is never overwritten: the run
    is rejected before processing if the target file exists.
