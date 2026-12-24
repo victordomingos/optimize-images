@@ -3,7 +3,7 @@ Version history:
 
 
 ---
-v.2.3.0 - (unreleased)
+v.2.3.0 - 2026-12-24
  * New: multiple sources per run. More than one path may be given on the
    command line (processed in the order given, files sorted within each
    source), or read from a text file with --from-list FILE (one path per
