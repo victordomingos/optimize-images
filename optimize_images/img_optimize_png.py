@@ -6,7 +6,9 @@ from typing import Optional
 from PIL import Image, ImageFile
 from optimize_images.data_structures import Task, TaskResult, OptimizedImage
 from optimize_images.img_aux_processing import do_reduce_colors, downsize_img, rebuild_palette
+from optimize_images.img_aux_processing import reduce_colour_type
 from optimize_images.img_aux_processing import remove_transparency, make_grayscale, save_compressed
+from optimize_images.img_aux_processing import is_at_least_1pct_smaller
 from optimize_images.img_aux_processing import ssim_needs_computing
 from optimize_images.img_icc import get_suitable_icc
 from optimize_images.img_ssim import compute_ssim
@@ -68,6 +70,28 @@ def optimize_png(task: Task) -> TaskResult:
                       written_path=written, encoded_bytes=encoded)
 
 
+def _encode_png(img: Image.Image, src_profile: Optional[bytes],
+                result_format: str) -> BytesIO:
+    """Encode *img* as PNG into an in-memory buffer.
+
+    Attaches the source ICC profile when it suits the output mode (Pillow's
+    PNG writer picks the profile up from img.info by default, so icc_profile
+    must be passed as None explicitly when it should be dropped, e.g. an RGB
+    profile on grayscale output). Retries once with a larger MAXBLOCK on
+    IOError (Pillow's fixed-block limit on huge single-row images).
+    """
+    icc = get_suitable_icc(src_profile, img.mode, result_format)
+    tmp_buffer = BytesIO()
+    try:
+        img.save(tmp_buffer, optimize=True, format=result_format,
+                 icc_profile=icc)
+    except IOError:
+        ImageFile.MAXBLOCK = img.size[0] * img.size[1]
+        img.save(tmp_buffer, optimize=True, format=result_format,
+                 icc_profile=icc)
+    return tmp_buffer
+
+
 def transform_png(img: Image.Image, task: Task,
                   orig_size: int) -> Optional[OptimizedImage]:
     """Optimize an already-open PNG image in memory (no filesystem access).
@@ -120,25 +144,34 @@ def transform_png(img: Image.Image, task: Task,
     if not task.fast_mode and img.mode == "P":
         img, final_colors = rebuild_palette(img)
 
-    tmp_buffer = BytesIO()  # In-memory buffer
+    # Lossless colour-type reduction (plan 7.8): grey -> L, at most 256
+    # colours -> P, opaque RGBA -> RGB. Every reduction is pixel-exact
+    # (verified inside reduce_colour_type). A reduction is kept only when it
+    # produces a smaller file; flat images can be bigger as P (palette
+    # overhead), so a reduction that does not pay for itself falls back to
+    # the same-mode re-encode the optimiser did before.
+    encode_img = img
+    reduced_colors = None
+    if img.mode in ("RGB", "RGBA"):
+        reduced = reduce_colour_type(img)
+        if reduced is not None:
+            encode_img = reduced
+            if reduced.mode == "P":
+                reduced_colors = len(reduced.getcolors(maxcolors=256) or [])
 
-    # Attach (or explicitly not attach) the ICC profile.
-    # Pillow PNG writes the profile from img.info by default, so we must
-    # pass icc_profile=None explicitly to prevent that when the profile
-    # should be dropped (e.g. RGB profile on grayscale output).
-    icc = get_suitable_icc(src_profile, img.mode, result_format)
-
-    try:
-        img.save(tmp_buffer, optimize=True, format=result_format,
-                 icc_profile=icc)
-    except IOError:
-        ImageFile.MAXBLOCK = img.size[0] * img.size[1]
-        img.save(tmp_buffer, optimize=True, format=result_format,
-                 icc_profile=icc)
+    tmp_buffer = _encode_png(encode_img, src_profile, result_format)
+    if encode_img is not img:
+        if task.no_size_comparison or is_at_least_1pct_smaller(
+                tmp_buffer.getbuffer().nbytes, orig_size):
+            if reduced_colors is not None:
+                final_colors = reduced_colors
+        else:
+            encode_img = img
+            tmp_buffer = _encode_png(encode_img, src_profile, result_format)
 
     # Compute SSIM if requested. The reference is the image after the
-    # transforms above but before the lossy encoding, so the score isolates
-    # the pure encoding loss (img is passed as-is: save() and the SSIM
+    # transforms above but before the encoding, so the score isolates the
+    # pure encoding loss (encode_img is passed as-is: save() and the SSIM
     # computation do not mutate it). The score is expensive, so it is
     # skipped when the result is already rejected by the size check and the
     # score has no other use (ssim_needs_computing); in that case it stays
@@ -148,8 +181,8 @@ def transform_png(img: Image.Image, task: Task,
                             not task.no_size_comparison,
                             tmp_buffer.getbuffer().nbytes, orig_size):
         with Image.open(tmp_buffer) as opt_img:
-            ssim = compute_ssim(img, opt_img, bg_color=task.bg_color)
+            ssim = compute_ssim(encode_img, opt_img, bg_color=task.bg_color)
 
     return OptimizedImage(tmp_buffer, orig_format, result_format, orig_mode,
-                          img.mode, orig_colors, final_colors, was_downsized,
-                          had_exif, has_exif, ssim)
+                          encode_img.mode, orig_colors, final_colors,
+                          was_downsized, had_exif, has_exif, ssim)

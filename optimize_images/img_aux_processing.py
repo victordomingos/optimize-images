@@ -261,6 +261,52 @@ def make_grayscale(img: Image.Image) -> Image.Image:
         return img
 
 
+def reduce_colour_type(img: Image.Image) -> Optional[Image.Image]:
+    """Pixel-exact colour-type reduction for lossless PNG optimisation.
+
+    Returns a copy of *img* in a smaller, pixel-identical colour type, or
+    None when no exact reduction applies. Only RGB/RGBA sources qualify:
+
+    - grey images (every pixel R=G=B) become L — exact, and verified by an
+      RGB round trip so a Pillow rounding quirk can never slip a lossy
+      reduction through the size gate;
+    - images with at most 256 distinct colours become P (median cut with
+      dithering off, verified by the same round trip);
+    - RGBA with a fully opaque alpha channel drops it (RGB).
+
+    Priority L > P > alpha drop: L beats a P palette for grey content, P is
+    the biggest win for few-colour content, and dropping an unused alpha
+    channel is free. The caller's keep/reject size gate still decides
+    whether the result is kept.
+
+    :param img: a PIL image in mode "RGB" or "RGBA"
+    :return: a reduced-mode image, or None when no exact reduction applies
+    """
+    if img.mode == "RGBA":
+        if img.getchannel("A").getextrema() != (255, 255):
+            return None  # transparency must survive: no exact reduction
+        rgb = img.convert("RGB")
+    elif img.mode == "RGB":
+        rgb = img
+    else:
+        return None  # P and everything else are already minimal
+
+    colors = rgb.getcolors(256)
+    if colors is not None:
+        if all(px[0] == px[1] == px[2] for _, px in colors):
+            grey = rgb.convert("L")
+            if grey.convert("RGB").tobytes() == rgb.tobytes():
+                return grey
+        p = rgb.quantize(colors=256, method=Image.Quantize.MEDIANCUT,
+                         dither=Image.Dither.NONE)
+        if p.convert("RGB").tobytes() == rgb.tobytes():
+            return p
+
+    if img.mode == "RGBA":
+        return rgb  # opaque alpha dropped: strictly less data, same pixels
+    return None
+
+
 def rebuild_palette(img: Image.Image) -> Tuple[Image.Image, int]:
     """Rebuild the palette of a mode "P" image.
 

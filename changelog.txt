@@ -69,6 +69,11 @@ v.2.3.0 - (unreleased)
    files whose mode cannot be encoded losslessly in the target (16-bit/
    32-bit samples into 8-bit targets, CMYK into non-JPEG targets). Those
    files are left exactly as they are and counted in the final summary.
+ * New: lossless PNG colour-type reduction: a fully opaque RGBA image
+   drops its alpha channel (RGB), a grey image becomes 8-bit grey (L), and
+   an image with at most 256 distinct colours becomes an exact-palette P
+   image. Every reduction keeps the pixels identical and is kept only when
+   the result is smaller.
  * New: --from-list files are read as UTF-8 with BOM support (a list
    saved by PowerShell 5.1 or Notepad no longer corrupts the first line).
    A line may carry an alternative result name after a TAB character

@@ -486,6 +486,14 @@ optimize-images -jt mozjpeg3 ./
 
 #### PNG:
 
+##### Lossless colour-type reduction
+
+PNG optimization is lossless, and it also reduces the colour type when a smaller, pixel-identical one exists: a fully
+opaque RGBA image drops its alpha channel (RGB), a grey image becomes 8-bit grey (L), and an image with at most 256
+distinct colours becomes a palette image (P) with an exact palette. Every reduction keeps the pixels identical — only
+the container shrinks — and the usual size rule still applies: a reduction is kept only when the result is at least
+~1% smaller. This happens automatically on every PNG run; there is nothing to configure.
+
 ##### Reduce the number of colors
 
 To reduce the number of colors (PNG) using an adaptive color palette with dithering, use the `-rc` optional argument.

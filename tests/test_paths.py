@@ -55,7 +55,9 @@ def _pixel_from_bytes(data):
     """RGB pixel at (0, 0) of raw PNG/JPEG bytes (zip entry check)."""
     import io
     with Image.open(io.BytesIO(data)) as img:
-        return img.getpixel((0, 0))
+        # convert("RGB") honours the contract for any source mode (a P or L
+        # result maps back to the same visible colour).
+        return img.convert("RGB").getpixel((0, 0))
 
 
 def _pixel(path):
