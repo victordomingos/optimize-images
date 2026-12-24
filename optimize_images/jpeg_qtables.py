@@ -1,7 +1,7 @@
 # encoding: utf-8
 """Optional JPEG quantization tables for Pillow's encoder."""
 from functools import lru_cache
-from typing import Mapping, Optional, Sequence
+from typing import Mapping, Sequence
 
 # From mozjpeg jcparam.c (table index 3).  Copyright (c) Mozilla and
 # contributors.  IJG License / BSD-3-Clause (see mozjpeg LICENSE.md).
@@ -69,7 +69,7 @@ def _standard_tables(quality: int) -> tuple:
     return _scaled(STANDARD_LUMA, quality), _scaled(STANDARD_CHROMA, quality)
 
 
-def standard_tables_quality(quantization: Optional[Mapping[int, Sequence[int]]]) -> Optional[int]:
+def standard_tables_quality(quantization: Mapping[int, Sequence[int]] | None) -> int | None:
     """Return the quality whose standard tables match *quantization*.
 
     *quantization* is Pillow's ``JpegImageFile.quantization`` (table id →
@@ -87,7 +87,7 @@ def standard_tables_quality(quantization: Optional[Mapping[int, Sequence[int]]])
 
 
 def resolve_jpeg_tables(jpeg_tables: str,
-                        source_quantization: Optional[Mapping[int, Sequence[int]]],
+                        source_quantization: Mapping[int, Sequence[int]] | None,
                         min_quality: int, max_quality: int,
                         resized: bool = False) -> str:
     """Turn 'auto' into a concrete table name for one image.
@@ -106,8 +106,8 @@ def resolve_jpeg_tables(jpeg_tables: str,
     return 'mozjpeg3'
 
 
-def retry_with_standard(requested: str, used: str, ssim: Optional[float],
-                        ssim_min: Optional[float]) -> bool:
+def retry_with_standard(requested: str, used: str, ssim: float | None,
+                        ssim_min: float | None) -> bool:
     """Whether an 'auto' result encoded with mozjpeg3 should be redone
     with the standard tables because it failed the SSIM gate.
 

@@ -152,3 +152,53 @@ def test_palette_source_stays_p(tmp_path):
     with Image.open(src / "pal.png") as out:
         assert out.mode == "P"
         assert _pixels(out) == _pixels(img)
+
+
+def test_rgb_trns_few_colours_does_not_crash():
+    # Client regression: an RGB PNG carrying a tRNS chunk and <=256 colours
+    # used to crash the P reduction ("transparency for P must be an integer
+    # or bytes"), which killed the whole batch. Images with transparency info
+    # are now never reduced, so they are re-encoded in their source mode.
+    img = Image.new("RGB", (200, 200), (255, 0, 0))
+    img.paste((0, 255, 0), (50, 50, 150, 150))
+    buf = BytesIO()
+    img.save(buf, "PNG", compress_level=0, transparency=(255, 0, 0))
+    data = buf.getvalue()
+    out, result = optimize_image_data(data, name="x.png")
+    assert result.result_mode == "RGB"  # not reduced to P
+    # tRNS survives the re-encode: compare file-to-file (both carry the
+    # transparency, so the keyed colour is transparent in both).
+    with Image.open(BytesIO(out)) as o, Image.open(BytesIO(data)) as s:
+        assert _pixels(o) == _pixels(s)
+
+
+def test_grey_rgb_keeps_non_srgb_profile():
+    # Client regression: a grey RGB image with a non-sRGB profile used to
+    # reduce to L, which drops the RGB profile (get_suitable_icc maps L to
+    # the GRAY model) and shifts the tone. The L reduction is now skipped
+    # when the profile would be dropped; P keeps it.
+    icc = b"\0" * 16 + b"RGB " + b"\0" * 108
+    img = Image.new("RGB", (200, 200))
+    img.putdata([(x, x, x) for _ in range(200) for x in range(200)])
+    buf = BytesIO()
+    img.save(buf, "PNG", compress_level=0, icc_profile=icc)
+    out, _ = optimize_image_data(buf.getvalue(), name="g.png")
+    with Image.open(BytesIO(out)) as o:
+        assert o.info.get("icc_profile") == icc  # profile kept
+        assert _pixels(o) == _pixels(img)
+
+
+def test_reduction_never_bigger_than_same_mode():
+    # Client regression: a P reduction can be bigger than the same-mode
+    # re-encode (palette overhead on repetitive content). Both are now
+    # encoded and the smaller kept, so the result is never bigger than the
+    # same-mode re-encode the optimiser did before 7.8.
+    img = Image.new("RGB", (256, 64))
+    img.putdata([((i * 37) % 256, (i * 91) % 256, (i * 13) % 256)
+                 for _ in range(64) for i in range(256)])
+    same = BytesIO()
+    img.save(same, "PNG", optimize=True)
+    buf = BytesIO()
+    img.save(buf, "PNG", compress_level=0)
+    out, _ = optimize_image_data(buf.getvalue(), name="s.png")
+    assert len(out) <= same.getbuffer().nbytes

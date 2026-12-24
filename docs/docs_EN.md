@@ -491,8 +491,10 @@ optimize-images -jt mozjpeg3 ./
 PNG optimization is lossless, and it also reduces the colour type when a smaller, pixel-identical one exists: a fully
 opaque RGBA image drops its alpha channel (RGB), a grey image becomes 8-bit grey (L), and an image with at most 256
 distinct colours becomes a palette image (P) with an exact palette. Every reduction keeps the pixels identical — only
-the container shrinks — and the usual size rule still applies: a reduction is kept only when the result is at least
-~1% smaller. This happens automatically on every PNG run; there is nothing to configure.
+the container shrinks — and never makes the file bigger: a P/L reduction is kept only when it beats the same-mode
+re-encode, and the usual size rule (at least ~1% smaller) still applies. Images carrying transparency info are left
+untouched, and the grey → L step is skipped when the source ICC profile would be dropped for L (it would shift the
+tone). This happens automatically on every PNG run; there is nothing to configure.
 
 ##### Reduce the number of colors
 

@@ -15,7 +15,6 @@ add 90-180 ms to every start (and to every worker process), which runs that
 never compute a score should not pay.
 """
 from importlib.util import find_spec
-from typing import Optional
 
 from PIL import Image
 
@@ -73,7 +72,7 @@ def ensure_ssim_available() -> None:
             "is not installed. Install it with: pip install scikit-image")
 
 
-def validate_ssim_min(ssim_min: Optional[float]) -> None:
+def validate_ssim_min(ssim_min: float | None) -> None:
     """Validate a public-API ``ssim_min`` threshold.
 
     Mirrors the CLI check, so an API caller cannot silently reject every file
@@ -97,7 +96,7 @@ def _flatten_over(img: Image.Image, bg_color=DEFAULT_BG_COLOR) -> Image.Image:
 
 
 def compute_ssim(img1: Image.Image, img2: Image.Image,
-                 bg_color=DEFAULT_BG_COLOR) -> Optional[float]:
+                 bg_color=DEFAULT_BG_COLOR) -> float | None:
     """Compute the SSIM between two images, in memory.
 
     Both images are composited over ``bg_color`` (transparency flattened to

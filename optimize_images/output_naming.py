@@ -4,14 +4,13 @@
 collision disambiguation. Pure logic, no filesystem access."""
 import os
 import re
-from typing import List, Optional
 
 # A digit group is a maximal run of digits; dots and colons between digits
 # are time separators and are glued into the group (e.g. "22.58.37" -> "225837").
 _DIGIT_GROUP_RE = re.compile(r'\d+(?:[.:]\d+)*')
 
 
-def digit_groups(stem: str) -> List[str]:
+def digit_groups(stem: str) -> list[str]:
     """Return the maximal digit runs of *stem*, in order of appearance.
 
     Dots/colons between digits glue the run into a single group.
@@ -36,7 +35,7 @@ def keep_numbers_name(stem: str, scope: str) -> str:
     return ''.join(groups)
 
 
-def reuses_source_name(sequential_names: bool, keep_numbers: Optional[str],
+def reuses_source_name(sequential_names: bool, keep_numbers: str | None,
                        prefix: str, suffix: str) -> bool:
     """True when the naming options leave the source basename untouched.
 
@@ -61,10 +60,10 @@ class OutputNamer:
     path reached from two sources) get _2, _3, ... in discovery order.
     """
 
-    def __init__(self, output_dir: Optional[str], flat: bool,
+    def __init__(self, output_dir: str | None, flat: bool,
                  sequential_names: bool,
-                 keep_numbers: Optional[str], prefix: str, suffix: str,
-                 total: int, stem_overrides: Optional[dict] = None):
+                 keep_numbers: str | None, prefix: str, suffix: str,
+                 total: int, stem_overrides: dict | None = None):
         self.output_dir = output_dir
         self.flat = flat
         self.sequential_names = sequential_names

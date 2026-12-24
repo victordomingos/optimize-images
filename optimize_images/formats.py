@@ -10,7 +10,7 @@ menus from it.
 """
 from functools import lru_cache
 from io import BytesIO
-from typing import Dict, List, NamedTuple, Optional
+from typing import NamedTuple
 
 from PIL import Image, features
 
@@ -22,7 +22,7 @@ class FormatInfo(NamedTuple):
     supports_alpha: bool
     supports_animation: bool
     supports_exif: bool
-    feature: Optional[str]  # PIL.features codec to gate on, if any
+    feature: str | None  # PIL.features codec to gate on, if any
     can_optimize: bool  # has a dedicated in-place optimizer
     can_target: bool  # may be used as a conversion target
 
@@ -31,7 +31,7 @@ class FormatInfo(NamedTuple):
 # formats that Pillow also knows (PDF, EPS, WMF, FITS, GRIB, DDS, ...) are
 # deliberately left out. Only the formats that actually compress are offered as
 # conversion targets.
-FORMATS: Dict[str, FormatInfo] = {
+FORMATS: dict[str, FormatInfo] = {
     'jpeg': FormatInfo('JPEG', ('jpg', 'jpeg', 'mpo'),
                        True, False, False, True, None, True, True),
     'png': FormatInfo('PNG', ('png',),
@@ -69,15 +69,15 @@ def _can_encode(pil_name: str) -> bool:
         return False
 
 
-def available_output_formats() -> List[str]:
+def available_output_formats() -> list[str]:
     """Conversion target formats usable on this system (probed)."""
     return [name for name, info in FORMATS.items()
             if info.can_target and _codec_ok(info) and _can_encode(info.pil)]
 
 
-def available_input_formats() -> List[str]:
+def available_input_formats() -> list[str]:
     """File extensions of images this build can read and optimize."""
-    exts: List[str] = []
+    exts: list[str] = []
     for info in FORMATS.values():
         if info.can_optimize and _codec_ok(info):
             exts.extend(info.extensions)
@@ -85,7 +85,7 @@ def available_input_formats() -> List[str]:
     return [e for e in exts if not (e in seen or seen.add(e))]
 
 
-def format_capabilities() -> Dict[str, dict]:
+def format_capabilities() -> dict[str, dict]:
     """Per-format capability metadata, meant for building UIs."""
     caps = {}
     for name, info in FORMATS.items():

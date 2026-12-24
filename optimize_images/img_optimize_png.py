@@ -1,14 +1,12 @@
 # encoding: utf-8
 import os
 from io import BytesIO
-from typing import Optional
 
 from PIL import Image, ImageFile
 from optimize_images.data_structures import Task, TaskResult, OptimizedImage
 from optimize_images.img_aux_processing import do_reduce_colors, downsize_img, rebuild_palette
 from optimize_images.img_aux_processing import reduce_colour_type
 from optimize_images.img_aux_processing import remove_transparency, make_grayscale, save_compressed
-from optimize_images.img_aux_processing import is_at_least_1pct_smaller
 from optimize_images.img_aux_processing import ssim_needs_computing
 from optimize_images.img_icc import get_suitable_icc
 from optimize_images.img_ssim import compute_ssim
@@ -70,7 +68,7 @@ def optimize_png(task: Task) -> TaskResult:
                       written_path=written, encoded_bytes=encoded)
 
 
-def _encode_png(img: Image.Image, src_profile: Optional[bytes],
+def _encode_png(img: Image.Image, src_profile: bytes | None,
                 result_format: str) -> BytesIO:
     """Encode *img* as PNG into an in-memory buffer.
 
@@ -93,7 +91,7 @@ def _encode_png(img: Image.Image, src_profile: Optional[bytes],
 
 
 def transform_png(img: Image.Image, task: Task,
-                  orig_size: int) -> Optional[OptimizedImage]:
+                  orig_size: int) -> OptimizedImage | None:
     """Optimize an already-open PNG image in memory (no filesystem access).
 
     Returns an OptimizedImage, or None for animated PNG, which is left
@@ -146,28 +144,47 @@ def transform_png(img: Image.Image, task: Task,
 
     # Lossless colour-type reduction (plan 7.8): grey -> L, at most 256
     # colours -> P, opaque RGBA -> RGB. Every reduction is pixel-exact
-    # (verified inside reduce_colour_type). A reduction is kept only when it
-    # produces a smaller file; flat images can be bigger as P (palette
-    # overhead), so a reduction that does not pay for itself falls back to
-    # the same-mode re-encode the optimiser did before.
+    # (verified inside reduce_colour_type). Two safety constraints:
+    #  - images carrying transparency info are never reduced (the tRNS
+    #    cannot be represented exactly in the reduced modes);
+    #  - the L reduction is disabled when the source ICC profile is kept for
+    #    the source mode but dropped for L, which would shift the tone (P
+    #    keeps the profile, so it stays available).
+    # A P/L reduction can be bigger than the same-mode re-encode (palette
+    # overhead), so both are encoded and the smaller kept; an RGBA -> RGB
+    # drop is never bigger than the same-mode encode, so it needs no
+    # comparison. The keep/reject size gate (save_compressed) still decides
+    # whether the result replaces the original.
     encode_img = img
     reduced_colors = None
+    reduced = None
     if img.mode in ("RGB", "RGBA"):
-        reduced = reduce_colour_type(img)
-        if reduced is not None:
-            encode_img = reduced
-            if reduced.mode == "P":
-                reduced_colors = len(reduced.getcolors(maxcolors=256) or [])
+        allow_l = not (
+            src_profile is not None
+            and get_suitable_icc(src_profile, img.mode,
+                                 result_format) is not None
+            and get_suitable_icc(src_profile, "L", result_format) is None)
+        reduced = reduce_colour_type(img, allow_l=allow_l)
 
-    tmp_buffer = _encode_png(encode_img, src_profile, result_format)
-    if encode_img is not img:
-        if task.no_size_comparison or is_at_least_1pct_smaller(
-                tmp_buffer.getbuffer().nbytes, orig_size):
-            if reduced_colors is not None:
-                final_colors = reduced_colors
+    if reduced is not None and reduced.mode in ("P", "L"):
+        red_buf = _encode_png(reduced, src_profile, result_format)
+        same_buf = _encode_png(img, src_profile, result_format)
+        if same_buf.getbuffer().nbytes < red_buf.getbuffer().nbytes:
+            tmp_buffer = same_buf
         else:
-            encode_img = img
-            tmp_buffer = _encode_png(encode_img, src_profile, result_format)
+            encode_img = reduced
+            tmp_buffer = red_buf
+            if reduced.mode == "P":
+                reduced_colors = len(
+                    reduced.getcolors(maxcolors=256) or [])
+    elif reduced is not None:  # RGBA -> RGB: never bigger than same mode
+        encode_img = reduced
+        tmp_buffer = _encode_png(reduced, src_profile, result_format)
+    else:
+        tmp_buffer = _encode_png(img, src_profile, result_format)
+
+    if reduced_colors is not None:
+        final_colors = reduced_colors
 
     # Compute SSIM if requested. The reference is the image after the
     # transforms above but before the encoding, so the score isolates the

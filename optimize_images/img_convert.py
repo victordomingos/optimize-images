@@ -8,7 +8,6 @@ size comparison: the converted file is written only when it is actually smaller
 than the original, unless the user disabled the comparison.
 """
 import os
-from typing import Optional
 
 from PIL import Image
 from optimize_images.data_structures import Task, TaskResult, OptimizedImage
@@ -71,7 +70,7 @@ def transform_convert(task: Task, img, orig_format: str, orig_mode: str,
                       had_exif: bool = False,
                       exif=None,
                       *,
-                      orig_size: int) -> Optional[OptimizedImage]:
+                      orig_size: int) -> OptimizedImage | None:
     """Convert an already-open image to ``task.convert_to``, in memory.
 
     Pure: applies the common options (resize, transparency/alpha, grayscale,

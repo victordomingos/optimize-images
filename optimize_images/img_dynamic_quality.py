@@ -4,7 +4,6 @@ https://engineeringblog.yelp.com/2017/06/making-photos-smaller.html
 """
 from functools import lru_cache
 from io import BytesIO
-from typing import Optional, Tuple
 
 from PIL import Image
 from PIL import ImageChops, ImageStat
@@ -17,7 +16,7 @@ from .jpeg_qtables import jpeg_quality_kwargs
 DYNAMIC_QUALITY_MIN = DEFAULT_QUALITY - 5
 
 
-def compare_images(img1: Image.Image, img2: Image.Image) -> Optional[float]:
+def compare_images(img1: Image.Image, img2: Image.Image) -> float | None:
     """Calculate the difference between two images of the same size
     by comparing channel values at the pixel level.
     `delete_diff_file`: removes the diff image after ratio found
@@ -57,8 +56,6 @@ def get_diff_at_quality(photo, quality: int,
     diff_photo.seek(0)
     diff_score = compare_images(photo, Image.open(diff_photo))
 
-    # print("================> DIFF1 == DIFF2? ", diff_score==diff_score2)
-
     if diff_score < 0:
         return -1 + diff_score / 100
     else:
@@ -76,7 +73,7 @@ def _diff_iteration_count(low: int, high: int) -> int:
 
 def jpeg_dynamic_quality(original_photo: Image.Image,
                          use_dynamic_quality: bool = True,
-                         *, jpeg_tables: str = 'standard') -> Tuple[int, float]:
+                         *, jpeg_tables: str = 'standard') -> tuple[int, float]:
     """Return an integer representing the quality that this JPEG image should be
     saved at to attain the quality threshold specified for this photo class.
 

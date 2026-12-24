@@ -516,9 +516,11 @@ optimize-images -jt mozjpeg3 ./
 A optimização de PNG é sem perdas e também reduz o tipo de cor quando existe um menor com pixéis idênticos: uma
 imagem RGBA totalmente opaca descarta o canal alfa (fica RGB), uma imagem em tons de cinza passa a cinzento de 8 bits
 (L), e uma imagem com no máximo 256 cores distintas passa a imagem de paleta (P) com paleta exata. Todas as reduções
-mantêm os pixéis idênticos — só o contentor encolhe — e a regra habitual de tamanho aplica-se: a redução é mantida
-apenas se o resultado ficar pelo menos ~1% menor. Acontece automaticamente em todas as execuções de PNG; não há nada
-a configurar.
+mantêm os pixéis idênticos — só o contentor encolhe — e nunca tornam o ficheiro maior: uma redução P/L é mantida
+apenas quando supera a recodificação no mesmo modo, e a regra habitual de tamanho (pelo menos ~1% menor) aplica-se.
+Imagens com informação de transparência são deixadas intocadas, e o passo cinzento → L é saltado quando o perfil ICC
+de origem seria descartado para L (desviaria o tom). Acontece automaticamente em todas as execuções de PNG; não há
+nada a configurar.
 
 ##### Reduzir o número de cores
 

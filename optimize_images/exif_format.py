@@ -9,7 +9,6 @@ for callers that want a ready-to-display view; tag labelling and layout remain
 the caller's job. Values without a known standardized representation are passed
 through unchanged (as ``str``).
 """
-from typing import Dict
 
 # -- Standardized EXIF/TIFF enumerations (value -> meaning) ------------------
 _ENUMS = {
@@ -55,13 +54,13 @@ _FLASH = {
 }
 
 
-def format_exif(exif: Dict[str, Dict[str, object]]) -> Dict[str, Dict[str, str]]:
+def format_exif(exif: dict[str, dict[str, object]]) -> dict[str, dict[str, str]]:
     """Return a display-ready copy of grouped EXIF (``ImageMetadata.exif``).
 
     The structure (sections and order) is preserved; GPS is condensed into
     readable ``Latitude``/``Longitude``/``Altitude`` entries.
     """
-    result: Dict[str, Dict[str, str]] = {}
+    result: dict[str, dict[str, str]] = {}
     for section, tags in exif.items():
         formatted = _format_gps(tags) if section == 'gps' else {
             name: _format_value(name, value) for name, value in tags.items()}
@@ -104,8 +103,8 @@ _GPS_CONSUMED = {'GPSLatitude', 'GPSLatitudeRef', 'GPSLongitude',
                  'GPSLongitudeRef', 'GPSAltitude', 'GPSAltitudeRef'}
 
 
-def _format_gps(gps: Dict[str, object]) -> Dict[str, str]:
-    out: Dict[str, str] = {}
+def _format_gps(gps: dict[str, object]) -> dict[str, str]:
+    out: dict[str, str] = {}
     lat = _dms(gps.get('GPSLatitude'), gps.get('GPSLatitudeRef'))
     if lat:
         out['Latitude'] = lat

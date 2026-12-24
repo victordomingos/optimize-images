@@ -22,7 +22,6 @@ from optimize_images.img_convert import transform_convert
 from optimize_images.img_optimize_jpg import transform_jpg
 from optimize_images.img_optimize_png import transform_png
 from optimize_images.img_optimize_webp import transform_webp
-from typing import Optional, Tuple
 
 _SUPPORTED = {'JPEG', 'MPO', 'PNG', 'WEBP'}
 
@@ -31,12 +30,12 @@ _SUPPORTED = {'JPEG', 'MPO', 'PNG', 'WEBP'}
 _PIL_TO_CANON = {'PNG': 'png', 'JPEG': 'jpeg', 'MPO': 'jpeg', 'WEBP': 'webp'}
 
 
-def _build_task(name: str, quality: Optional[int], remove_transparency: bool,
+def _build_task(name: str, quality: int | None, remove_transparency: bool,
                 reduce_colors: bool, max_colors: int, max_w: int, max_h: int,
-                keep_exif: bool, bg_color: Tuple[int, int, int],
+                keep_exif: bool, bg_color: tuple[int, int, int],
                 grayscale: bool, ignore_size_comparison: bool,
                 fast_mode: bool, webp_quality: int, webp_lossless: bool,
-                webp_method: int, ssim_min: Optional[float],
+                webp_method: int, ssim_min: float | None,
                 show_ssim: bool = False,
                 jpeg_tables: str = 'auto',
                 webp_exact: bool = False) -> Task:
@@ -83,25 +82,25 @@ def optimize_image_data(
         data: bytes,
         *,
         name: str = '',
-        quality: Optional[int] = None,
+        quality: int | None = None,
         remove_transparency: bool = False,
         reduce_colors: bool = False,
         max_colors: int = 256,
         max_w: int = 0,
         max_h: int = 0,
         keep_exif: bool = False,
-        bg_color: Tuple[int, int, int] = (255, 255, 255),
+        bg_color: tuple[int, int, int] = (255, 255, 255),
         grayscale: bool = False,
         ignore_size_comparison: bool = False,
         fast_mode: bool = False,
         webp_quality: int = 80,
         webp_lossless: bool = False,
         webp_method: int = 6,
-        ssim_min: Optional[float] = None,
+        ssim_min: float | None = None,
         show_ssim: bool = False,
         jpeg_tables: str = 'auto',
         webp_exact: bool = False,
-) -> Tuple[bytes, TaskResult]:
+) -> tuple[bytes, TaskResult]:
     """Optimize an image given as bytes and return ``(optimized_bytes, result)``.
 
     The original format is kept. ``optimized_bytes`` is the smaller image, or
@@ -162,22 +161,22 @@ def convert_image_data(
         *,
         to: str = 'jpeg',
         name: str = '',
-        quality: Optional[int] = None,
+        quality: int | None = None,
         remove_transparency: bool = False,
         max_w: int = 0,
         max_h: int = 0,
         keep_exif: bool = False,
-        bg_color: Tuple[int, int, int] = (255, 255, 255),
+        bg_color: tuple[int, int, int] = (255, 255, 255),
         grayscale: bool = False,
         ignore_size_comparison: bool = False,
         webp_quality: int = 80,
         webp_lossless: bool = False,
         webp_method: int = 6,
-        ssim_min: Optional[float] = None,
+        ssim_min: float | None = None,
         show_ssim: bool = False,
         jpeg_tables: str = 'auto',
         webp_exact: bool = False,
-) -> Tuple[bytes, TaskResult]:
+) -> tuple[bytes, TaskResult]:
     """Convert an in-memory image to another format: bytes in, bytes out.
 
     ``to`` is the target format (e.g. 'jpeg', 'png', 'webp', 'avif',

@@ -11,15 +11,14 @@ without raising.
 """
 
 from io import BytesIO
-from typing import Optional
 
 from PIL import Image
 
 # Cache for _is_srgb_equivalent: profile_bytes → bool (or None = unknown).
-_srgb_cache: dict[bytes, Optional[bool]] = {}
+_srgb_cache: dict[bytes, bool | None] = {}
 
 
-def _is_srgb_equivalent(profile_bytes: bytes) -> Optional[bool]:
+def _is_srgb_equivalent(profile_bytes: bytes) -> bool | None:
     """Check whether *profile_bytes* is sRGB-equivalent using ImageCms.
 
     Returns True/False if ImageCms is available and the check succeeds,
@@ -89,7 +88,7 @@ _MODE_TO_MODEL: dict[str, str] = {
 }
 
 
-def _model_from_profile(profile: bytes) -> Optional[str]:
+def _model_from_profile(profile: bytes) -> str | None:
     """Extract the colour model from an ICC profile (bytes 16-20).
 
     Returns the model string or None if the profile is too short /
@@ -115,9 +114,9 @@ def _output_model_for(mode: str) -> str:
     return _MODE_TO_MODEL.get(mode, "_KEEP_PROFILE")
 
 
-def get_suitable_icc(profile_bytes: Optional[bytes],
+def get_suitable_icc(profile_bytes: bytes | None,
                      result_mode: str,
-                     fmt: str) -> Optional[bytes]:
+                     fmt: str) -> bytes | None:
     """Decide which ICC profile (if any) should be attached.
 
     Parameters
@@ -175,7 +174,7 @@ def get_suitable_icc(profile_bytes: Optional[bytes],
 
 # Pre-computed test cube (16 values per channel).  Reused for every sRGB
 # check to avoid creating the cube repeatedly.
-_test_cube: Optional[Image.Image] = None
+_test_cube: Image.Image | None = None
 
 
 def _get_test_cube() -> Image.Image:

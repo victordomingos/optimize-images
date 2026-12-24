@@ -39,8 +39,7 @@ from optimize_images.platforms import (adjust_for_platform, create_executor,
                                       effective_worker_count, sigint_deferred)
 from optimize_images.zip_bundle import MemoryZipArchive, write_zip
 from timeit import default_timer as timer
-from typing import Iterator, List, Callable, Optional
-from typing import Tuple
+from typing import Iterator, Callable
 
 # Public API surface. Declaring __all__ documents what third-party code may
 # import and marks the re-exported discovery helpers as exported, so linters
@@ -72,7 +71,7 @@ __all__ = [
 class PublicBatchOptions:
     src_path: str
     recursive: bool = True
-    quality: Optional[int] = None
+    quality: int | None = None
     remove_transparency: bool = False
     reduce_colors: bool = False
     max_colors: int = 256
@@ -82,7 +81,7 @@ class PublicBatchOptions:
     convert_all: bool = False
     conv_big: bool = False
     force_del: bool = False
-    bg_color: Tuple[int, int, int] = (255, 255, 255)
+    bg_color: tuple[int, int, int] = (255, 255, 255)
     grayscale: bool = False
     ignore_size_comparison: bool = False
     fast_mode: bool = False
@@ -91,32 +90,32 @@ class PublicBatchOptions:
     webp_quality: int = 80
     webp_lossless: bool = False
     webp_method: int = 6
-    ssim_min: Optional[float] = None
+    ssim_min: float | None = None
     show_ssim: bool = False
     jpeg_tables: str = 'auto'
     webp_exact: bool = False
     # F9: multiple sources and output-dir naming
-    extra_src_paths: Tuple[str, ...] = ()
-    output_dir: Optional[str] = None
+    extra_src_paths: tuple[str, ...] = ()
+    output_dir: str | None = None
     flat: bool = False
     sequential_names: bool = False
-    keep_numbers: Optional[str] = None
+    keep_numbers: str | None = None
     prefix: str = ''
     suffix: str = ''
     # F9: --zip archive path; without output_dir the archive acts as the
     # output folder for the naming options (result.zip_name carries each
     # file's entry name)
-    zip_path: Optional[str] = None
+    zip_path: str | None = None
     # F9 (2.3.0): with output_dir, also copy files that were not replaced
     # into the output tree, so it holds the complete set
     full_set: bool = False
     # 2.3.0: process only files whose last-modified time is newer than this
     # (naive local datetime, like datetime.now()); None processes everything
-    modified_after: Optional[datetime] = None
+    modified_after: datetime.datetime | None = None
     # 2.3.0: --from-list TAB-name overrides (realpath -> alternative stem).
     # The CLI fills this internally; third parties rarely need it, but it is
     # part of the public options for completeness.
-    stem_overrides: Optional[dict] = None
+    stem_overrides: dict | None = None
     # 2.3.0: -ls/--lossless-strict: leave files untouched when the source
     # mode cannot be encoded losslessly in the conversion target.
     lossless_strict: bool = False
@@ -137,20 +136,20 @@ class PublicTaskResult:
     was_downsized: bool
     had_exif: bool
     has_exif: bool
-    ssim: Optional[float] = None
-    error: Optional[str] = None
+    ssim: float | None = None
+    error: str | None = None
     # F9: path the result was written to (None when nothing was written)
-    written_path: Optional[str] = None
+    written_path: str | None = None
     # F9: relative name (POSIX-style) the file gets inside the --zip
     # archive (None when the run has no archive or -od decided the layout)
-    zip_name: Optional[str] = None
+    zip_name: str | None = None
     # 2.3.0: True when -ls/--lossless-strict left the file untouched
     lossless_strict: bool = False
 
 
 @dataclass(frozen=True)
 class PublicBatchResult:
-    results: List[PublicTaskResult]
+    results: list[PublicTaskResult]
     found_files: int
     optimized_files: int
     skipped_files: int
@@ -160,7 +159,7 @@ class PublicBatchResult:
     # 2.3.0: path of the ZIP archive written by this call, when
     # PublicBatchOptions.zip_path was set (None otherwise). The archive is
     # stored (uncompressed) and written atomically.
-    zip_path: Optional[str] = None
+    zip_path: str | None = None
 
 
 # -----------------------
@@ -323,7 +322,7 @@ def _add_to_archive(archive: MemoryZipArchive, result: _TaskResult) -> None:
 
 
 def _collect_zip_entries(options: PublicBatchOptions,
-                         results: List[PublicTaskResult]) -> list:
+                         results: list[PublicTaskResult]) -> list:
     """Build the (arcname, path) entries for the --zip archive of an API run.
 
     The archive follows the same rules as the CLI's: with an output directory
@@ -359,7 +358,7 @@ def optimize_as_batch(options: PublicBatchOptions) -> PublicBatchResult:
     skipped_files = 0
     total_src_size = 0
     total_bytes_saved = 0
-    results: List[PublicTaskResult] = []
+    results: list[PublicTaskResult] = []
 
     # --zip without -od (memory-zip mode): the archive acts as the output
     # folder, but the originals must never be touched. The batch stream writes
@@ -413,7 +412,7 @@ def optimize_as_batch(options: PublicBatchOptions) -> PublicBatchResult:
 def optimize_single_image(
         src_path: str,
         *,
-        quality: Optional[int] = None,
+        quality: int | None = None,
         remove_transparency: bool = False,
         reduce_colors: bool = False,
         max_colors: int = 256,
@@ -423,7 +422,7 @@ def optimize_single_image(
         convert_all: bool = False,
         conv_big: bool = False,
         force_del: bool = False,
-        bg_color: Tuple[int, int, int] = (255, 255, 255),
+        bg_color: tuple[int, int, int] = (255, 255, 255),
         grayscale: bool = False,
         ignore_size_comparison: bool = False,
         fast_mode: bool = False,
@@ -431,7 +430,7 @@ def optimize_single_image(
         webp_quality: int = 80,
         webp_lossless: bool = False,
         webp_method: int = 6,
-        ssim_min: Optional[float] = None,
+        ssim_min: float | None = None,
         show_ssim: bool = False,
         jpeg_tables: str = 'auto',
         webp_exact: bool = False,
@@ -479,25 +478,25 @@ def optimize_image_data(
         data: bytes,
         *,
         name: str = '',
-        quality: Optional[int] = None,
+        quality: int | None = None,
         remove_transparency: bool = False,
         reduce_colors: bool = False,
         max_colors: int = 256,
         max_w: int = 0,
         max_h: int = 0,
         keep_exif: bool = False,
-        bg_color: Tuple[int, int, int] = (255, 255, 255),
+        bg_color: tuple[int, int, int] = (255, 255, 255),
         grayscale: bool = False,
         ignore_size_comparison: bool = False,
         fast_mode: bool = False,
         webp_quality: int = 80,
         webp_lossless: bool = False,
         webp_method: int = 6,
-        ssim_min: Optional[float] = None,
+        ssim_min: float | None = None,
         show_ssim: bool = False,
         jpeg_tables: str = 'auto',
         webp_exact: bool = False,
-) -> Tuple[bytes, PublicTaskResult]:
+) -> tuple[bytes, PublicTaskResult]:
     """Optimize an in-memory image: bytes in, bytes out.
 
     For callers that store images as binary data instead of files (CMS, object
@@ -542,22 +541,22 @@ def convert_image_data(
         *,
         to: str = 'jpeg',
         name: str = '',
-        quality: Optional[int] = None,
+        quality: int | None = None,
         remove_transparency: bool = False,
         max_w: int = 0,
         max_h: int = 0,
         keep_exif: bool = False,
-        bg_color: Tuple[int, int, int] = (255, 255, 255),
+        bg_color: tuple[int, int, int] = (255, 255, 255),
         grayscale: bool = False,
         ignore_size_comparison: bool = False,
         webp_quality: int = 80,
         webp_lossless: bool = False,
         webp_method: int = 6,
-        ssim_min: Optional[float] = None,
+        ssim_min: float | None = None,
         show_ssim: bool = False,
         jpeg_tables: str = 'auto',
         webp_exact: bool = False,
-) -> Tuple[bytes, PublicTaskResult]:
+) -> tuple[bytes, PublicTaskResult]:
     """Convert an in-memory image to another format: bytes in, bytes out.
 
     The counterpart of optimize_image_data for callers that store images as
@@ -604,7 +603,7 @@ def convert_image_data(
 def watch_directory(
         options: PublicBatchOptions,
         on_result: Callable[[PublicTaskResult], None],
-        stop_event: Optional[threading.Event] = None,
+        stop_event: threading.Event | None = None,
 ) -> None:
     """Watch a directory for new image files and optimize them as they appear."""
     validate_jpeg_tables(options.jpeg_tables)
@@ -822,7 +821,7 @@ WATCH_POLL_SECONDS = 0.05
 WATCH_MAX_WAIT_SECONDS = 60.0
 
 
-def _clock_offset_from(stat: os.stat_result, now: float) -> Optional[float]:
+def _clock_offset_from(stat: os.stat_result, now: float) -> float | None:
     """File-system clock minus ours, from a file written just before *now*
     (so the estimate is a little low, which only makes the age test more
     cautious); None on file systems that store whole seconds."""
@@ -831,7 +830,7 @@ def _clock_offset_from(stat: os.stat_result, now: float) -> Optional[float]:
     return stat.st_mtime - now
 
 
-def _probe_clock_offset(folder: str) -> Optional[float]:
+def _probe_clock_offset(folder: str) -> float | None:
     """Measure the file system's clock in *folder* with a small temporary
     file, created and removed at once ('~temp~' in its name keeps the watcher
     away from it). None when that is not possible (e.g. a read-only folder)."""
@@ -853,7 +852,7 @@ def _probe_clock_offset(folder: str) -> Optional[float]:
     return offset
 
 
-def _file_signature(path: str) -> Optional[Tuple[int, int]]:
+def _file_signature(path: str) -> tuple[int, int] | None:
     """(size, mtime_ns) of a file, or None if it cannot be read."""
     try:
         stat = os.stat(path)
@@ -863,8 +862,8 @@ def _file_signature(path: str) -> Optional[Tuple[int, int]]:
 
 
 def _wait_for_write_finish(path: str,
-                           clock_offset: Optional[float] = None
-                           ) -> Optional[Tuple[int, int]]:
+                           clock_offset: float | None = None
+                           ) -> tuple[int, int] | None:
     """Wait until a new file looks completely written.
 
     Returns its (size, mtime_ns), or None if it disappeared meanwhile. The file

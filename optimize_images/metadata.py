@@ -7,7 +7,6 @@ decodes, keyed by their standard tag names - so any human-friendly labelling or
 formatting is left to the caller (a GUI, a CLI, a report, ...).
 """
 from dataclasses import dataclass, field
-from typing import Dict, Optional, Tuple
 
 from PIL import ExifTags, Image
 
@@ -28,14 +27,14 @@ class ImageMetadata:
     width: int
     height: int
     has_alpha: bool
-    palette_colors: Optional[int] = None  # only for palette ("P") images
-    is_progressive: Optional[bool] = None  # JPEG only
-    is_interlaced: Optional[bool] = None  # PNG only
+    palette_colors: int | None = None  # only for palette ("P") images
+    is_progressive: bool | None = None  # JPEG only
+    is_interlaced: bool | None = None  # PNG only
     n_frames: int = 1
-    dpi: Optional[Tuple[float, float]] = None
+    dpi: tuple[float, float] | None = None
     has_icc_profile: bool = False
-    icc_profile_description: Optional[str] = None
-    exif: Dict[str, Dict[str, object]] = field(default_factory=dict)
+    icc_profile_description: str | None = None
+    exif: dict[str, dict[str, object]] = field(default_factory=dict)
 
     @property
     def is_animated(self) -> bool:
@@ -98,7 +97,7 @@ def _inspect(path: str, img) -> ImageMetadata:
     )
 
 
-def _read_icc_description(icc_data) -> Optional[str]:
+def _read_icc_description(icc_data) -> str | None:
     """Return the embedded ICC profile's description (e.g. the profile name
     shown by color-managed apps, such as 'sRGB IEC61966-2.1'), if readable.
     """
@@ -119,7 +118,7 @@ def _read_icc_description(icc_data) -> Optional[str]:
 _EXIF_POINTER_TAGS = {0x8769, 0x8825, 0xA005, 0xC4A5}
 
 
-def _read_exif(img) -> Dict[str, Dict[str, object]]:
+def _read_exif(img) -> dict[str, dict[str, object]]:
     """Return EXIF grouped by its standardized IFD sections.
 
     Keys (present only when non-empty), in order:
@@ -138,14 +137,14 @@ def _read_exif(img) -> Dict[str, Dict[str, object]]:
         return {}
 
     def collect(items, names):
-        out: Dict[str, object] = {}
+        out: dict[str, object] = {}
         for tag_id, value in items:
             if isinstance(value, bytes) or tag_id in _EXIF_POINTER_TAGS:
                 continue
             out[names.get(tag_id, str(tag_id))] = value
         return out
 
-    sections: Dict[str, Dict[str, object]] = {}
+    sections: dict[str, dict[str, object]] = {}
     image = collect(exif.items(), ExifTags.TAGS)
     if image:
         sections['image'] = image

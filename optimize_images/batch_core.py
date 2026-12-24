@@ -9,7 +9,7 @@ from optimize_images.data_structures import Task, BatchOptions
 from optimize_images.file_utils import search_images
 from optimize_images.output_naming import (OutputNamer, predicted_extension,
                                           reuses_source_name)
-from typing import Iterable, List, Tuple
+from typing import Iterable
 
 
 def build_tasks(options: BatchOptions) -> Iterable[Task]:
@@ -27,7 +27,7 @@ def build_tasks(options: BatchOptions) -> Iterable[Task]:
     """
     sources = [s for s in (options.src_path,) + tuple(options.extra_src_paths)
                if s and '~temp~' not in s]
-    items: List[Tuple[str, str]] = []  # (source_root, src_path)
+    items: list[tuple[str, str]] = []  # (source_root, src_path)
     seen = set()
     for src in sources:
         if os.path.isdir(src):
@@ -101,7 +101,7 @@ def _is_modified_after(path: str, cutoff) -> bool:
 
 
 def _resolve_outputs(options: BatchOptions,
-                     items: List[Tuple[str, str]]) -> List:
+                     items: list[tuple[str, str]]) -> list:
     """Resolve the final write path for every discovered file.
 
     Without --output-dir every task is written in place (output_path=None).
@@ -130,7 +130,7 @@ def _resolve_outputs(options: BatchOptions,
 
 
 def _resolve_zip_names(options: BatchOptions,
-                       items: List[Tuple[str, str]]) -> List:
+                       items: list[tuple[str, str]]) -> list:
     """Resolve the --zip entry name for every discovered file.
 
     The archive is treated like an output folder: with --zip and no

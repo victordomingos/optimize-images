@@ -1,7 +1,6 @@
 # encoding: utf-8
 import os
 from io import BytesIO
-from typing import Optional, Tuple
 
 from PIL import Image, ImageFile
 
@@ -11,33 +10,9 @@ from .reporting import show_img_exception
 from .img_ssim import compute_ssim
 
 
-class Palette:
-    def __init__(self):
-        self.palette = []
-
-    def add(self, red, green, blue):
-        # map rgb tuple to colour index
-        rgb = red, green, blue
-        try:
-            return self.palette.index(rgb)
-        except ValueError as vex:
-            i = len(self.palette)
-            if i >= 256:
-                raise RuntimeError("all palette entries are used") from vex
-            self.palette.append(rgb)
-            return i
-
-    def get_palette(self):
-        # return flattened palette
-        palette = []
-        for red, green, blue in self.palette:
-            palette = palette + [red, green, blue]
-        return palette
-
-
 def remove_transparency(
         img: Image.Image,
-        bg_color: Tuple[int, int, int] = DEFAULT_BG_COLOR) -> Image.Image:
+        bg_color: tuple[int, int, int] = DEFAULT_BG_COLOR) -> Image.Image:
     """Remove alpha transparency from PNG images
 
     Expects a PIL.Image object and returns an object of the same type with the
@@ -57,7 +32,7 @@ def remove_transparency(
 
 def downsize_img(img: Image.Image,
                  max_width: int,
-                 max_height: int) -> Tuple[Image.Image, bool]:
+                 max_height: int) -> tuple[Image.Image, bool]:
     """ Reduce the size of an image to the indicated maximum dimensions
 
     This function takes a PIL.Image object and integer values for the maximum
@@ -81,7 +56,7 @@ def downsize_img(img: Image.Image,
 
 
 def do_reduce_colors(img: Image.Image,
-                     max_colors: int) -> Tuple[Image.Image, int, int]:
+                     max_colors: int) -> tuple[Image.Image, int, int]:
     """ Reduce the number of colors of an Image object
 
     It takes a PIL image object and tries to reduce the total number of colors,
@@ -160,7 +135,7 @@ def _reduce_colors_keeping_transparency(
         alpha: Image.Image,
         max_colors: int,
         orig_colors: int
-) -> Tuple[Image.Image, int, int]:
+) -> tuple[Image.Image, int, int]:
     """Reduce colours of a RGBA image while keeping transparency.
 
     Fully transparent pixels (alpha == 0) are preserved by reserving one
@@ -261,7 +236,8 @@ def make_grayscale(img: Image.Image) -> Image.Image:
         return img
 
 
-def reduce_colour_type(img: Image.Image) -> Optional[Image.Image]:
+def reduce_colour_type(img: Image.Image,
+                       allow_l: bool = True) -> Image.Image | None:
     """Pixel-exact colour-type reduction for lossless PNG optimisation.
 
     Returns a copy of *img* in a smaller, pixel-identical colour type, or
@@ -269,10 +245,18 @@ def reduce_colour_type(img: Image.Image) -> Optional[Image.Image]:
 
     - grey images (every pixel R=G=B) become L — exact, and verified by an
       RGB round trip so a Pillow rounding quirk can never slip a lossy
-      reduction through the size gate;
+      reduction through the size gate. Skipped when *allow_l* is False: the
+      caller disables it when the source ICC profile is kept for the source
+      mode but dropped for L, which would shift the tone (P keeps the
+      profile, so it stays available);
     - images with at most 256 distinct colours become P (median cut with
       dithering off, verified by the same round trip);
     - RGBA with a fully opaque alpha channel drops it (RGB).
+
+    Images carrying transparency info (a tRNS chunk) are never reduced: the
+    transparency cannot be represented exactly in the reduced modes — a tRNS
+    tuple on an RGB source, for instance, makes the P save raise — so they
+    stay in their source mode.
 
     Priority L > P > alpha drop: L beats a P palette for grey content, P is
     the biggest win for few-colour content, and dropping an unused alpha
@@ -280,8 +264,11 @@ def reduce_colour_type(img: Image.Image) -> Optional[Image.Image]:
     whether the result is kept.
 
     :param img: a PIL image in mode "RGB" or "RGBA"
+    :param allow_l: whether the grey -> L reduction is permitted (see above)
     :return: a reduced-mode image, or None when no exact reduction applies
     """
+    if img.info.get("transparency") is not None:
+        return None  # tRNS cannot be represented exactly in the reduced modes
     if img.mode == "RGBA":
         if img.getchannel("A").getextrema() != (255, 255):
             return None  # transparency must survive: no exact reduction
@@ -293,7 +280,7 @@ def reduce_colour_type(img: Image.Image) -> Optional[Image.Image]:
 
     colors = rgb.getcolors(256)
     if colors is not None:
-        if all(px[0] == px[1] == px[2] for _, px in colors):
+        if allow_l and all(px[0] == px[1] == px[2] for _, px in colors):
             grey = rgb.convert("L")
             if grey.convert("RGB").tobytes() == rgb.tobytes():
                 return grey
@@ -307,7 +294,7 @@ def reduce_colour_type(img: Image.Image) -> Optional[Image.Image]:
     return None
 
 
-def rebuild_palette(img: Image.Image) -> Tuple[Image.Image, int]:
+def rebuild_palette(img: Image.Image) -> tuple[Image.Image, int]:
     """Rebuild the palette of a mode "P" image.
 
     Removes unused palette entries, orders every non-opaque (alpha < 255)
@@ -413,8 +400,8 @@ def is_at_least_1pct_smaller(final_size: int, orig_size: int) -> bool:
 
 def is_worth_keeping(final_size: int, orig_size: int,
                      compare_sizes: bool,
-                     ssim: Optional[float] = None,
-                     ssim_min: Optional[float] = None) -> bool:
+                     ssim: float | None = None,
+                     ssim_min: float | None = None) -> bool:
     """Whether an optimized result should replace the original.
 
     The rule (shared by the file-based optimizers and the in-memory API): a
@@ -428,7 +415,7 @@ def is_worth_keeping(final_size: int, orig_size: int,
                                                            orig_size)
 
 
-def ssim_needs_computing(ssim_min: Optional[float], show_ssim: bool,
+def ssim_needs_computing(ssim_min: float | None, show_ssim: bool,
                          compare_sizes: bool, final_size: int,
                          orig_size: int) -> bool:
     """Whether the (expensive) SSIM must be computed for an encoded result.
@@ -454,9 +441,9 @@ def save_compressed(src_path: str,
                     compare_sizes: bool,
                     force_delete: bool = False,
                     output_path: str = '',
-                    ssim: Optional[float] = None,
-                    ssim_min: Optional[float] = None,
-                    memory_zip: bool = False) -> Tuple[bool, int]:
+                    ssim: float | None = None,
+                    ssim_min: float | None = None,
+                    memory_zip: bool = False) -> tuple[bool, int]:
     """ Check if there were any savings and save or discard temporary file.
 
         If the user used the option to ignore the file comparison, go ahead
